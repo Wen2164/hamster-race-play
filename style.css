@@ -328,21 +328,21 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   border-radius: 0.6rem;
   background: #f8eedc;
   color: #61503e;
-  font-size: 0.86rem;
+  font-size: 0.95rem;
   line-height: 1.56;
+  white-space: pre-line;
 }
 .feedback[data-tone="good"] { background: #e6f0d9; color: #446044; }
 .feedback[data-tone="hint"] { background: #ffedc7; color: #70502a; }
 .quiz-feedback {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
   align-items: start;
   margin-top: 0.67rem;
 }
-.quiz-feedback .feedback { margin-top: 0; }
-.quiz-feedback button { white-space: nowrap; }
+.quiz-feedback .feedback { align-self: stretch; margin-top: 0; }
+.quiz-feedback button { align-self: flex-end; white-space: nowrap; }
 
 .result-kicker { color: #965139; font-size: 0.8rem; font-weight: 820; }
 .coach #result-title { margin-top: 0.24rem; font-size: 2rem; line-height: 1.22; }

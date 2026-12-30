@@ -62,13 +62,11 @@ const raceRules = (() => {
       case "+": {
         answer = left + right;
         const ones = left % 10;
-        const step = ones ? 10 - ones : right - right % 10;
+        const step = ones ? 10 - ones : 10;
         const rounded = left + step;
         const rest = right - step;
-        hint = ones ? `从 ${right} 里拿 ${step} 给 ${left}，凑成 ${rounded}。${right} 还剩多少？`
-          : `先加上 ${right} 里的 ${step}，再看看还剩多少要加。`;
-        solution = rest ? `先算 ${left} + ${step} = ${rounded}，再加 ${rest}，等于 ${answer}。`
-          : `${left} 加上 ${right / 10} 个十，等于 ${answer}。`;
+        hint = `把 ${right} 分成 ${step} 和 ${rest}。先算 ${left} + ${step} = ${rounded}，再加 ${rest}。`;
+        solution = `${right} 分成 ${step} 和 ${rest}。${left} + ${step} = ${rounded}，${rounded} + ${rest} = ${answer}。`;
         break;
       }
       case "−": {
@@ -76,13 +74,13 @@ const raceRules = (() => {
         const rounded = Math.round(right / 10) * 10;
         const difference = rounded - right;
         if (!difference) {
-          hint = `减去 ${right / 10} 个十，个位上的数会变吗？`;
-          solution = `${left} 减去 ${right / 10} 个十，个位不变，等于 ${answer}。`;
+          hint = `${right} 是 ${right / 10} 个十。先算 ${left} − ${right}。`;
+          solution = `${right} 是 ${right / 10} 个十。${left} − ${right} = ${answer}。`;
         } else {
           const amount = Math.abs(difference);
-          const correction = difference > 0 ? `多减了 ${amount}，记得加回来` : `少减了 ${amount}，记得再减掉`;
-          hint = `先减 ${rounded}。${correction}。`;
-          solution = `${left} − ${rounded} = ${left - rounded}。${correction}，等于 ${answer}。`;
+          const correction = difference > 0 ? `再加回 ${amount}` : `再减去 ${amount}`;
+          hint = `先算 ${left} − ${rounded} = ${left - rounded}。${rounded} 比 ${right} ${difference > 0 ? "多" : "少"} ${amount}，所以${correction}。`;
+          solution = `${left} − ${rounded} = ${left - rounded}。${correction}，得到 ${answer}。`;
         }
         break;
       }
@@ -90,14 +88,14 @@ const raceRules = (() => {
         answer = left * right;
         const first = right > 5 ? 5 : right - 1;
         const rest = right - first;
-        hint = `把 ${right} 组拆成 ${first} 组和 ${rest} 组。每组 ${left} 个，两部分各有多少？`;
-        solution = `${left} × ${first} = ${left * first}，${left} × ${rest} = ${left * rest}。合起来是 ${answer}。`;
+        hint = `先算 ${left} × ${first}，再算 ${left} × ${rest}。最后把两个得数加起来。`;
+        solution = `${left} × ${first} = ${left * first}，${left} × ${rest} = ${left * rest}。${left * first} + ${left * rest} = ${answer}。`;
         alternatives = [answer - left, answer + left, answer - right, answer + right, left + right, answer - 1, answer + 2];
         break;
       }
       default: {
         answer = left / right;
-        hint = `${right} 乘几等于 ${left}？用乘法口诀倒着想。`;
+        hint = `想一想，${right} × 几 = ${left}？找到“几”，就是答案。`;
         solution = `${right} × ${answer} = ${left}，所以 ${left} ÷ ${right} = ${answer}。`;
         alternatives = [answer - 1, answer + 1, answer - 2, answer + 2, right, answer + 3];
         break;

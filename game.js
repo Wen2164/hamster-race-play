@@ -8,7 +8,7 @@ const ui = {
   setup: byId("setup"), picks: byId("picks"), warmup: byId("warmup"),
   challenge: byId("challenge"), start: byId("start"),
   quiz: byId("quiz"), operation: byId("operation"), round: byId("round"),
-  question: byId("question"), answers: byId("answers"), feedback: byId("feedback"), hint: byId("hint"),
+  question: byId("question"), answers: byId("answers"), feedback: byId("feedback"), hint: byId("hint"), nextQuestion: byId("next-question"),
   timerRow: byId("timer-row"), clock: byId("clock"), timebar: byId("timebar"), pressure: byId("opponent-pressure"),
   results: byId("results"), resultTitle: byId("result-title"), resultCopy: byId("result-copy"),
   ranking: byId("ranking"), again: byId("again"), review: byId("review"), worked: byId("worked"),
@@ -95,6 +95,10 @@ function setFeedback(text, tone = "") {
   ui.feedback.textContent = text;
 }
 
+function showQuizOnSmallScreen() {
+  if (window.innerWidth < 700) ui.quiz.scrollIntoView({ block: "start", behavior: "auto" });
+}
+
 function showSetup() {
   generation += 1;
   game = undefined;
@@ -102,6 +106,7 @@ function showSetup() {
   ui.setup.hidden = false;
   ui.reset.hidden = true;
   ui.quiz.hidden = true;
+  ui.nextQuestion.hidden = true;
   ui.results.hidden = true;
   ui.practice.hidden = true;
   ui.game.dataset.practicing = "false";
@@ -193,6 +198,7 @@ function openQuestion(now) {
   clock(raceRules.timeLimit);
   renderChoices(ui.answers, problem, answer);
   ui.hint.hidden = false;
+  ui.nextQuestion.hidden = true;
   setFeedback("答对就能加速！");
   ui.question.focus({ preventScroll: true });
 }
@@ -200,7 +206,10 @@ function openQuestion(now) {
 function showHint(retry = false) {
   game.hinted = true;
   ui.hint.hidden = true;
-  setFeedback(`${retry ? "再试一次。" : ""}${game.problems[game.turn].hint}`, "hint");
+  const introduction = retry ? `你选了 ${game.rejected}，这个答案不对。` : "先想一想。";
+  const instruction = retry ? "再选一个答案。" : "算好后选一个答案。";
+  setFeedback(`${introduction}\n${game.problems[game.turn].hint}\n${instruction}`, "hint");
+  showQuizOnSmallScreen();
 }
 
 function answer(value, button) {
@@ -252,12 +261,16 @@ function settle(kind, chosen, now) {
   const showMethod = game.hinted || !boost;
   if (kind === "timeout") {
     clock(0);
-    setFeedback(`时间到。${problem.solution}`, "hint");
+    setFeedback(`时间到。这题的答案是 ${problem.answer}。\n${problem.solution}`, "hint");
   } else {
     updateText(ui.clock, "已答");
-    const outcome = boost ? (game.streak >= 2 ? `连对 ${game.streak} 题，加速！` : "答对了，加速！")
-      : "这题没加速，仓鼠继续跑。";
-    setFeedback(showMethod ? outcome + problem.solution : equation + outcome, boost ? "good" : "hint");
+    if (kind === "miss") {
+      setFeedback(`你选了 ${chosen.dataset.answer}，这个答案不对。正确答案是 ${problem.answer}。\n${problem.solution}`, "hint");
+    } else {
+      const outcome = kind === "retry" ? "这次答对了，仓鼠加速！"
+        : game.streak >= 2 ? `连对 ${game.streak} 题，仓鼠加速！` : "答对了，仓鼠加速！";
+      setFeedback(showMethod ? `${outcome}\n${problem.solution}` : `${equation}${outcome}`, "good");
+    }
   }
 
   if (game.history.length % raceRules.stationSize === 0) {
@@ -270,7 +283,15 @@ function settle(kind, chosen, now) {
     ui.gate.hidden = false;
     game.gateUntil = now + 3600;
   }
-  game.nextAt = now + (showMethod ? 2100 : 815);
+  if (showMethod) {
+    game.phase = "review";
+    setPressure(0);
+    status("看完讲解再继续");
+    ui.nextQuestion.hidden = false;
+    showQuizOnSmallScreen();
+  } else {
+    game.nextAt = now + 815;
+  }
 }
 
 function ordinal(distances) {
@@ -347,6 +368,11 @@ function watchOvertakes(now) {
 
 function runFrame(now, token) {
   if (token !== generation || game.phase === "finished") return;
+  if (game.phase === "review") {
+    game.lastFrame = now;
+    requestAnimationFrame(time => runFrame(time, token));
+    return;
+  }
   const dt = Math.max(0, Math.min((now - game.lastFrame) / 1000, 0.06));
   game.lastFrame = now;
   game.elapsed += dt;
@@ -482,7 +508,7 @@ function answerPractice(value, button) {
     button.disabled = true;
     button.dataset.mark = "wrong";
     ui.practiceFeedback.dataset.tone = "hint";
-    ui.practiceFeedback.textContent = `再试一次。${problem.hint}`;
+    ui.practiceFeedback.textContent = `你选了 ${value}，这个答案不对。\n${problem.hint}\n再选一个答案。`;
     return;
   }
   if (correct) practice.correct += 1;
@@ -492,7 +518,8 @@ function answerPractice(value, button) {
     else if (choice === button) choice.dataset.mark = "wrong";
   }
   ui.practiceFeedback.dataset.tone = correct ? "good" : "hint";
-  ui.practiceFeedback.textContent = `${correct ? "答对了！" : "一起看看怎么想。"}${problem.solution}`;
+  ui.practiceFeedback.textContent = correct ? `答对了！\n${problem.solution}`
+    : `这题的答案是 ${problem.answer}。\n${problem.solution}`;
   ui.practiceNext.textContent = practice.index + 1 === practice.questions.length ? "完成练习" : "下一题";
   ui.practiceNext.hidden = false;
 }
@@ -535,6 +562,12 @@ ui.hint.addEventListener("click", () => {
   if (game?.phase !== "question" || game.hinted) return;
   if (now >= game.deadline) settle("timeout", null, now);
   else showHint();
+});
+ui.nextQuestion.addEventListener("click", () => {
+  if (game?.phase !== "review") return;
+  ui.nextQuestion.hidden = true;
+  game.phase = "feedback";
+  game.nextAt = performance.now();
 });
 ui.practiceStart.addEventListener("click", showPractice);
 ui.practiceReveal.addEventListener("click", () => {
