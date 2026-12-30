@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="选一只小仓鼠，算对三年级加减乘除，给它加速冲线。">
+  <meta name="theme-color" content="#fbf4e7">
+  <title>仓鼠冲冲冲</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="race-rules.js" defer></script>
+  <script src="hamsters.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="game">
+    <header class="topbar">
+      <span class="back">三年级口算赛跑</span>
+      <button id="reset" class="quiet" type="button" hidden>重选仓鼠</button>
+    </header>
+
+    <header class="title">
+      <h1>仓鼠<span>冲冲冲</span></h1>
+      <p>算对加减乘除，让你的小仓鼠加速冲线。</p>
+    </header>
+
+    <div class="board">
+      <section class="arena" aria-labelledby="arena-title">
+        <div class="arena-head">
+          <h2 id="arena-title">葵花赛道</h2>
+          <span class="distance-label">每站 10 题</span>
+          <span id="race-status" class="race-status">准备起跑</span>
+        </div>
+        <div class="scenery">
+          <div class="grandstand" aria-hidden="true"></div>
+          <p id="checkpoint" class="checkpoint" role="status" hidden></p>
+        </div>
+        <div id="lanes" class="lanes" aria-label="四条比赛跑道"></div>
+        <footer class="arena-footer">
+          <div><span>跑了</span><strong id="meters">0 米</strong></div>
+          <div><span>连对</span><strong id="streak">0 题</strong></div>
+          <div><span id="place-title">名次</span><strong id="place">—</strong></div>
+        </footer>
+      </section>
+
+      <aside class="coach" aria-label="比赛操作">
+        <section id="setup" aria-labelledby="setup-title">
+          <h2 id="setup-title">选一只参赛仓鼠</h2>
+          <div id="picks" class="picks" role="group" aria-label="参赛仓鼠"></div>
+          <p id="start-help" class="feedback">游戏还没加载好。如果看不到仓鼠，请重新打开游戏网页。</p>
+          <h3>选一场比赛</h3>
+          <div id="difficulty" class="difficulty" role="group" aria-label="比赛难度">
+            <button id="warmup" type="button" aria-pressed="true">
+              <strong>热身赛</strong><small>百以内加减，简单乘除</small>
+            </button>
+            <button id="challenge" type="button" aria-pressed="false">
+              <strong>挑战赛</strong><small>三位数加减，乘法口诀</small>
+            </button>
+          </div>
+          <p class="setup-reminder">每场 2 站，每站 10 题。每题有 15 秒。</p>
+          <button id="start" type="button" class="primary" disabled>开始比赛</button>
+        </section>
+
+        <section id="quiz" aria-labelledby="question" hidden>
+          <div class="quiz-heading">
+            <span id="operation"></span>
+            <span id="round"></span>
+          </div>
+          <div id="timer-row" class="timer-row">
+            <progress id="timebar" aria-label="答题剩余时间" max="15" value="15"></progress>
+            <strong id="clock" role="timer">15 秒</strong>
+          </div>
+          <p id="opponent-pressure" class="opponent-pressure" role="status"></p>
+          <h2 id="question" tabindex="-1"></h2>
+          <div id="answers" class="answers" role="group" aria-label="答案"></div>
+          <p id="feedback" class="feedback" role="status">选对答案就能加速。</p>
+          <p class="keyboard-hint">键盘也能用数字 1–4 选择答案。</p>
+        </section>
+
+        <section id="results" aria-labelledby="result-title" hidden>
+          <p id="result-kicker" class="result-kicker">抵达终点</p>
+          <h2 id="result-title" tabindex="-1"></h2>
+          <p id="result-copy"></p>
+          <ul id="station-results" class="station-results" aria-label="分站成绩"></ul>
+          <ol id="ranking" class="ranking"></ol>
+          <button id="again" type="button" class="primary">再跑一场</button>
+          <details id="review" class="review">
+            <summary>看一看刚才的算式</summary>
+            <ul id="worked"></ul>
+          </details>
+        </section>
+      </aside>
+    </div>
+
+  </main>
+
+  <template id="runner-template">
+    <div class="lane">
+      <div class="lane-label">
+        <strong></strong>
+        <small></small>
+      </div>
+      <div class="track" aria-hidden="true">
+        <div class="travel">
+          <span class="marker start-line"></span>
+          <span class="marker finish-line"></span>
+          <div class="runner">
+            <canvas width="284" height="188"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+</body>
+</html>
