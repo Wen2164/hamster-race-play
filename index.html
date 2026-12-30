@@ -6,10 +6,10 @@
   <meta name="description" content="选一只小仓鼠，算对三年级加减乘除，给它加速冲线。">
   <meta name="theme-color" content="#fbf4e7">
   <title>仓鼠冲冲冲</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="race-rules.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="race-rules.js?v=2" defer></script>
   <script src="hamsters.js" defer></script>
-  <script src="game.js" defer></script>
+  <script src="game.js?v=2" defer></script>
 </head>
 <body>
   <main class="game">
@@ -70,9 +70,12 @@
             <strong id="clock" role="timer">15 秒</strong>
           </div>
           <p id="opponent-pressure" class="opponent-pressure" role="status"></p>
-          <h2 id="question" tabindex="-1"></h2>
+          <h2 id="question" class="equation" tabindex="-1"></h2>
           <div id="answers" class="answers" role="group" aria-label="答案"></div>
-          <p id="feedback" class="feedback" role="status">选对答案就能加速。</p>
+          <div class="quiz-feedback">
+            <p id="feedback" class="feedback" role="status">选对答案就能加速。</p>
+            <button id="hint" type="button" class="quiet" aria-controls="feedback">看提示</button>
+          </div>
           <p class="keyboard-hint">键盘也能用数字 1–4 选择答案。</p>
         </section>
 
@@ -80,13 +83,31 @@
           <p id="result-kicker" class="result-kicker">抵达终点</p>
           <h2 id="result-title" tabindex="-1"></h2>
           <p id="result-copy"></p>
+          <p id="skill-summary" class="skill-summary" hidden></p>
           <ul id="station-results" class="station-results" aria-label="分站成绩"></ul>
           <ol id="ranking" class="ranking"></ol>
-          <button id="again" type="button" class="primary">再跑一场</button>
+          <button id="practice-start" type="button" class="primary">赛后练 3 题</button>
+          <button id="again" type="button" class="secondary">再跑一场</button>
           <details id="review" class="review">
             <summary>看一看刚才的算式</summary>
             <ul id="worked"></ul>
           </details>
+        </section>
+
+        <section id="practice" aria-labelledby="practice-title" hidden>
+          <div class="quiz-heading">
+            <span>不限时</span>
+            <span id="practice-progress"></span>
+          </div>
+          <h2 id="practice-title" tabindex="-1">赛后练一练</h2>
+          <p id="practice-method" class="practice-method"></p>
+          <p id="practice-question" class="equation" tabindex="-1"></p>
+          <p id="practice-instructions" class="setup-reminder">先在心里算，想好了再看选项。</p>
+          <button id="practice-reveal" type="button" class="primary" aria-controls="practice-answers">看选项</button>
+          <div id="practice-answers" class="answers" role="group" aria-label="练习答案" hidden></div>
+          <p id="practice-feedback" class="feedback" role="status" hidden></p>
+          <button id="practice-next" type="button" class="primary" hidden>下一题</button>
+          <button id="practice-back" type="button" class="secondary">回到成绩</button>
         </section>
       </aside>
     </div>

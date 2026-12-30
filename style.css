@@ -252,15 +252,19 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 
 .setup-reminder, .keyboard-hint { margin-top: 0.69rem; color: var(--quiet); font-size: 0.76rem; line-height: 1.45; }
 
-.primary {
+.primary, .secondary {
   width: 100%;
   margin-top: 0.72rem;
+}
+.primary {
   border-color: #6b3967;
   background: #6f447a;
   color: #fff7ee;
 }
 .primary:hover:not(:disabled) { background: #572f62; }
 .primary:disabled { border-color: #d8c8d9; background: #e5d9e5; color: #645369; }
+.secondary { border-color: #d7c2dd; background: #f6edf6; color: #53355f; }
+.secondary:hover { background: #eddfef; }
 
 .quiz-heading {
   display: flex;
@@ -272,7 +276,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   font-weight: 820;
 }
 .quiz-heading span:first-child { padding: 0.22rem 0.52rem; border-radius: 1rem; background: #f0e5f2; }
-.coach #question {
+.coach .equation {
   margin-block: 0.6rem 0.84rem;
   color: #432d55;
   font-size: clamp(1.6rem, 3.5vw, 2.7rem);
@@ -281,7 +285,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#question:focus, #result-title:focus { outline: none; }
+.equation:focus, #result-title:focus, #practice-title:focus { outline: none; }
 
 .answers {
   display: grid;
@@ -329,10 +333,23 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 }
 .feedback[data-tone="good"] { background: #e6f0d9; color: #446044; }
 .feedback[data-tone="hint"] { background: #ffedc7; color: #70502a; }
+.quiz-feedback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+  align-items: start;
+  margin-top: 0.67rem;
+}
+.quiz-feedback .feedback { margin-top: 0; }
+.quiz-feedback button { white-space: nowrap; }
 
 .result-kicker { color: #965139; font-size: 0.8rem; font-weight: 820; }
 .coach #result-title { margin-top: 0.24rem; font-size: 2rem; line-height: 1.22; }
 #result-copy { margin-top: 0.49rem; color: var(--quiet); font-size: 0.83rem; line-height: 1.48; }
+.skill-summary { margin-top: 0.42rem; color: #654771; font-size: 0.83rem; font-weight: 750; line-height: 1.48; }
+#practice-title { margin-top: 0.68rem; }
+.practice-method { margin-top: 0.55rem; color: var(--quiet); font-size: 0.83rem; font-weight: 750; }
 
 .ranking {
   display: grid;
@@ -369,6 +386,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   .board { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
   .title { padding-block: 0.28rem 0.72rem; }
   .grandstand { height: clamp(4rem, 14vw, 6.5rem); }
+  .game[data-practicing="true"] .arena { display: none; }
 }
 
 @media (max-width: 470px) {
@@ -383,7 +401,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   .lane-label strong { font-size: 0.76rem; }
   .lane-label small { font-size: 0.62rem; }
   .arena-footer div { padding-block: 0.4rem; }
-  .coach #question { margin-block: 0.48rem 0.64rem; }
+  .coach .equation { margin-block: 0.48rem 0.64rem; }
   .answer { min-height: 3rem; }
 }
 

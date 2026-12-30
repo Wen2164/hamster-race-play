@@ -12,10 +12,10 @@ const raceRules = (() => {
     { name: "小九", patch: true, fur: "#e7aa72", light: "#fed18b", belly: "#fff0d7", outline: "#76513d", bib: "#599277", tint: "#eaf5e8" },
   ];
   const ops = [
-    { key: "+", label: "加法" },
-    { key: "−", label: "减法" },
-    { key: "×", label: "乘法" },
-    { key: "÷", label: "除法" },
+    { key: "+", label: "加法", method: "凑整加法" },
+    { key: "−", label: "减法", method: "凑整减法" },
+    { key: "×", label: "乘法", method: "拆组乘法" },
+    { key: "÷", label: "除法", method: "用乘法想除法" },
   ];
 
   function randomInt(low, high, random) {
@@ -33,46 +33,83 @@ const raceRules = (() => {
 
   function makeQuestion(op, difficult, random) {
     const pick = (low, high) => randomInt(low, high, random);
-    let left, right, answer, hint, alternatives;
+    let left, right;
+    if (op.key === "+") {
+      left = difficult ? pick(113, 624) : pick(13, 58);
+      right = difficult ? pick(72, Math.min(348, 999 - left)) : pick(11, Math.min(43, 99 - left));
+    } else if (op.key === "−") {
+      left = difficult ? pick(160, 998) : pick(32, 98);
+      right = difficult ? pick(61, left - 10) : pick(11, left - 5);
+    } else {
+      const factor = difficult ? pick(4, 9) : pick(2, 5);
+      const other = pick(2, 9);
+      left = op.key === "×" ? factor : factor * other;
+      right = op.key === "×" ? other : factor;
+    }
+    return makeProblem(op, left, right, random);
+  }
+
+  function problemKey(operator, left, right) {
+    if (operator === "+" || operator === "×") {
+      return `${Math.min(left, right)} ${operator} ${Math.max(left, right)}`;
+    }
+    return `${left} ${operator} ${right}`;
+  }
+
+  function makeProblem(op, left, right, random) {
+    let answer, hint, solution, alternatives;
     switch (op.key) {
       case "+": {
-        left = difficult ? pick(113, 624) : pick(13, 58);
-        right = difficult ? pick(72, Math.min(348, 999 - left)) : pick(11, Math.min(43, 99 - left));
         answer = left + right;
-        const tens = right - right % 10;
-        hint = right % 10 ? `把 ${right} 分成 ${tens} 和 ${right % 10}，分两次加。`
-          : `先把 ${right} 看成 ${right / 10} 个十，再加到 ${left} 上。`;
-        alternatives = [answer - 1, answer + 1, answer - 10, answer + 10, answer + 2, answer - 2];
+        const ones = left % 10;
+        const step = ones ? 10 - ones : right - right % 10;
+        const rounded = left + step;
+        const rest = right - step;
+        hint = ones ? `从 ${right} 里拿 ${step} 给 ${left}，凑成 ${rounded}。${right} 还剩多少？`
+          : `先加上 ${right} 里的 ${step}，再看看还剩多少要加。`;
+        solution = rest ? `先算 ${left} + ${step} = ${rounded}，再加 ${rest}，等于 ${answer}。`
+          : `${left} 加上 ${right / 10} 个十，等于 ${answer}。`;
         break;
       }
       case "−": {
-        left = difficult ? pick(160, 998) : pick(32, 98);
-        right = difficult ? pick(61, left - 10) : pick(11, left - 5);
         answer = left - right;
-        hint = `想想哪个数加上 ${right}，会变成 ${left}？`;
-        alternatives = [answer - 1, answer + 1, answer - 10, answer + 10, answer + 2, answer - 2];
+        const rounded = Math.round(right / 10) * 10;
+        const difference = rounded - right;
+        if (!difference) {
+          hint = `减去 ${right / 10} 个十，个位上的数会变吗？`;
+          solution = `${left} 减去 ${right / 10} 个十，个位不变，等于 ${answer}。`;
+        } else {
+          const amount = Math.abs(difference);
+          const correction = difference > 0 ? `多减了 ${amount}，记得加回来` : `少减了 ${amount}，记得再减掉`;
+          hint = `先减 ${rounded}。${correction}。`;
+          solution = `${left} − ${rounded} = ${left - rounded}。${correction}，等于 ${answer}。`;
+        }
         break;
       }
       case "×": {
-        left = difficult ? pick(4, 9) : pick(2, 5);
-        right = pick(2, 9);
         answer = left * right;
-        hint = `想成 ${right} 组，每一组都有 ${left} 个。试着数一数，或用乘法口诀。`;
+        const first = right > 5 ? 5 : right - 1;
+        const rest = right - first;
+        hint = `把 ${right} 组拆成 ${first} 组和 ${rest} 组。每组 ${left} 个，两部分各有多少？`;
+        solution = `${left} × ${first} = ${left * first}，${left} × ${rest} = ${left * rest}。合起来是 ${answer}。`;
         alternatives = [answer - left, answer + left, answer - right, answer + right, left + right, answer - 1, answer + 2];
         break;
       }
       default: {
-        right = difficult ? pick(4, 9) : pick(2, 5);
-        answer = pick(2, 9);
-        left = answer * right;
+        answer = left / right;
         hint = `${right} 乘几等于 ${left}？用乘法口诀倒着想。`;
+        solution = `${right} × ${answer} = ${left}，所以 ${left} ÷ ${right} = ${answer}。`;
         alternatives = [answer - 1, answer + 1, answer - 2, answer + 2, right, answer + 3];
         break;
       }
     }
+    alternatives ??= [answer - 1, answer + 1, answer - 10, answer + 10, answer + 2, answer - 2];
     const available = [...new Set(alternatives)].filter(value => value >= 0 && value <= 999 && value !== answer);
     const choices = shuffle([answer, ...shuffle(available, random).slice(0, 3)], random);
-    return { text: `${left} ${op.key} ${right}`, label: op.label, answer, hint, choices };
+    return {
+      key: problemKey(op.key, left, right), operator: op.key, label: op.label, method: op.method,
+      text: `${left} ${op.key} ${right}`, answer, hint, solution, choices,
+    };
   }
 
   function questions(difficult, random = Math.random) {
@@ -90,6 +127,37 @@ const raceRules = (() => {
         return item;
       });
     }).flat();
+  }
+
+  function practiceOperands(operator, difficult) {
+    if (operator === "+" || operator === "−") {
+      // Practice starts with numbers that make the rounding step easy to see.
+      const lefts = operator === "+" ? [27, 38, 46, 57] : [54, 67, 74, 86];
+      const rights = operator === "+" ? [16, 23, 27, 32] : [18, 29, 34, 39];
+      return lefts.flatMap(left => rights.map(right => [left + (difficult ? 200 : 0), right + (difficult ? 100 : 0)]));
+    }
+    const factors = difficult ? [4, 5, 6, 7, 8, 9] : [2, 3, 4, 5];
+    const others = operator === "×" ? [6, 7, 8, 9] : [3, 4, 6, 7, 8, 9];
+    return factors.flatMap(factor => others.map(other => operator === "×" ? [factor, other] : [factor * other, factor]));
+  }
+
+  function practiceQuestions(history, difficult, random = Math.random) {
+    const misses = new Map(ops.map(op => [op.key, 0]));
+    const used = new Set(history.map(({ problem }) => problem.key));
+    for (const { problem, kind, hinted } of history) {
+      if (kind !== "first" || hinted) misses.set(problem.operator, misses.get(problem.operator) + 1);
+    }
+    const priorities = shuffle(ops, random).sort((a, b) => misses.get(b.key) - misses.get(a.key));
+    const needsPractice = priorities.filter(op => misses.get(op.key) > 0);
+    const targets = (needsPractice.length ? needsPractice : priorities).slice(0, 2);
+    return Array.from({ length: 3 }, (_, index) => {
+      const op = targets[index % targets.length];
+      const candidates = practiceOperands(op.key, difficult).filter(([left, right]) => !used.has(problemKey(op.key, left, right)));
+      const [left, right] = candidates[randomInt(0, candidates.length - 1, random)];
+      const problem = makeProblem(op, left, right, random);
+      used.add(problem.key);
+      return problem;
+    });
   }
 
   function boostFor(result, streak) {
@@ -145,5 +213,6 @@ const raceRules = (() => {
       .map(item => item.index);
   }
 
-  return { stationSize, stationCount, timeLimit, roster, questions, boostFor, opponentPressure, speeds, createRivals, rivalSprints, finishOrder };
+  return { stationSize, stationCount, timeLimit, roster, questions, practiceQuestions, boostFor,
+    opponentPressure, speeds, createRivals, rivalSprints, finishOrder };
 })();

@@ -8,11 +8,16 @@ const ui = {
   setup: byId("setup"), picks: byId("picks"), warmup: byId("warmup"),
   challenge: byId("challenge"), start: byId("start"),
   quiz: byId("quiz"), operation: byId("operation"), round: byId("round"),
-  question: byId("question"), answers: byId("answers"), feedback: byId("feedback"),
+  question: byId("question"), answers: byId("answers"), feedback: byId("feedback"), hint: byId("hint"),
   timerRow: byId("timer-row"), clock: byId("clock"), timebar: byId("timebar"), pressure: byId("opponent-pressure"),
   results: byId("results"), resultTitle: byId("result-title"), resultCopy: byId("result-copy"),
   ranking: byId("ranking"), again: byId("again"), review: byId("review"), worked: byId("worked"),
-  stationResults: byId("station-results"),
+  stationResults: byId("station-results"), skillSummary: byId("skill-summary"),
+  practice: byId("practice"), practiceStart: byId("practice-start"), practiceTitle: byId("practice-title"),
+  practiceProgress: byId("practice-progress"), practiceMethod: byId("practice-method"),
+  practiceQuestion: byId("practice-question"), practiceInstructions: byId("practice-instructions"),
+  practiceReveal: byId("practice-reveal"), practiceAnswers: byId("practice-answers"),
+  practiceFeedback: byId("practice-feedback"), practiceNext: byId("practice-next"), practiceBack: byId("practice-back"),
 };
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -98,6 +103,8 @@ function showSetup() {
   ui.reset.hidden = true;
   ui.quiz.hidden = true;
   ui.results.hidden = true;
+  ui.practice.hidden = true;
+  ui.game.dataset.practicing = "false";
   ui.review.open = false;
   ui.gate.hidden = true;
   ui.meters.textContent = "0 米";
@@ -123,6 +130,8 @@ function startRace() {
   ui.game.dataset.racing = "true";
   ui.setup.hidden = true;
   ui.results.hidden = true;
+  ui.practice.hidden = true;
+  ui.game.dataset.practicing = "false";
   ui.reset.hidden = false;
   ui.quiz.hidden = false;
   ui.gate.hidden = true;
@@ -151,19 +160,8 @@ function updatePressure(now) {
   if (game.pressure !== gain) setPressure(gain);
 }
 
-function openQuestion(now) {
-  game.phase = "question";
-  game.rejected = null;
-  game.deadline = now + raceRules.timeLimit * 1000;
-  setPressure(0);
-  const problem = game.problems[game.turn];
-  const station = Math.floor(game.turn / raceRules.stationSize) + 1;
-  const sequence = game.turn % raceRules.stationSize + 1;
-  ui.operation.textContent = problem.label;
-  ui.round.textContent = `第 ${station} 站 · ${sequence} / ${raceRules.stationSize} 题`;
-  ui.question.textContent = `${problem.text} = ?`;
-  clock(raceRules.timeLimit);
-  ui.answers.replaceChildren(...problem.choices.map((value, index) => {
+function renderChoices(container, problem, onAnswer) {
+  container.replaceChildren(...problem.choices.map((value, index) => {
     const button = document.createElement("button");
     button.className = "answer";
     button.type = "button";
@@ -175,22 +173,43 @@ function openQuestion(now) {
     const number = document.createElement("strong");
     number.textContent = value;
     button.append(key, number);
-    button.addEventListener("click", () => answer(value));
+    button.addEventListener("click", () => onAnswer(value, button));
     return button;
   }));
+}
+
+function openQuestion(now) {
+  game.phase = "question";
+  game.rejected = null;
+  game.hinted = false;
+  game.deadline = now + raceRules.timeLimit * 1000;
+  setPressure(0);
+  const problem = game.problems[game.turn];
+  const station = Math.floor(game.turn / raceRules.stationSize) + 1;
+  const sequence = game.turn % raceRules.stationSize + 1;
+  ui.operation.textContent = problem.label;
+  ui.round.textContent = `第 ${station} 站 · ${sequence} / ${raceRules.stationSize} 题`;
+  ui.question.textContent = `${problem.text} = ?`;
+  clock(raceRules.timeLimit);
+  renderChoices(ui.answers, problem, answer);
+  ui.hint.hidden = false;
   setFeedback("答对就能加速！");
   ui.question.focus({ preventScroll: true });
 }
 
-function answer(value) {
-  if (!game || game.phase !== "question") return;
+function showHint(retry = false) {
+  game.hinted = true;
+  ui.hint.hidden = true;
+  setFeedback(`${retry ? "再试一次。" : ""}${game.problems[game.turn].hint}`, "hint");
+}
+
+function answer(value, button) {
+  if (!game || game.phase !== "question" || button.disabled) return;
   const now = performance.now();
   if (now >= game.deadline) {
     settle("timeout", null, now);
     return;
   }
-  const button = ui.answers.querySelector(`[data-answer="${value}"]`);
-  if (!button || button.disabled) return;
   const problem = game.problems[game.turn];
   const correct = value === problem.answer;
 
@@ -200,7 +219,7 @@ function answer(value) {
     ui.streak.textContent = "0 题";
     button.disabled = true;
     button.dataset.mark = "wrong";
-    setFeedback(`再试一次。${problem.hint}`, "hint");
+    showHint(true);
     return;
   }
 
@@ -214,7 +233,8 @@ function settle(kind, chosen, now) {
   game.phase = "feedback";
   const problem = game.problems[game.turn];
   game.streak = kind === "first" ? game.streak + 1 : 0;
-  game.history.push({ problem, kind });
+  game.history.push({ problem, kind, hinted: game.hinted });
+  ui.hint.hidden = true;
 
   const boost = raceRules.boostFor(kind, game.streak);
   if (boost) {
@@ -229,15 +249,15 @@ function settle(kind, chosen, now) {
   }
 
   const equation = `${problem.text} = ${problem.answer}。`;
+  const showMethod = game.hinted || !boost;
   if (kind === "timeout") {
     clock(0);
-    const ending = game.history.length === game.problems.length;
-    setFeedback(`时间到。${equation}${ending ? "仓鼠准备冲线。" : "仓鼠还在跑，准备下一题。"}`, "hint");
+    setFeedback(`时间到。${problem.solution}`, "hint");
   } else {
     updateText(ui.clock, "已答");
     const outcome = boost ? (game.streak >= 2 ? `连对 ${game.streak} 题，加速！` : "答对了，加速！")
       : "这题没加速，仓鼠继续跑。";
-    setFeedback(equation + outcome, boost ? "good" : "hint");
+    setFeedback(showMethod ? outcome + problem.solution : equation + outcome, boost ? "good" : "hint");
   }
 
   if (game.history.length % raceRules.stationSize === 0) {
@@ -250,7 +270,7 @@ function settle(kind, chosen, now) {
     ui.gate.hidden = false;
     game.gateUntil = now + 3600;
   }
-  game.nextAt = now + (boost ? 815 : 1350);
+  game.nextAt = now + (showMethod ? 2100 : 815);
 }
 
 function ordinal(distances) {
@@ -385,11 +405,19 @@ function finishRace(now) {
   status("全员冲线");
   ui.gate.hidden = true;
   const rank = game.ranking.indexOf(0) + 1;
-  const first = game.history.filter(item => item.kind === "first").length;
-  const retries = game.history.filter(item => item.kind === "retry").length;
+  const independent = game.history.filter(item => item.kind === "first" && !item.hinted);
+  const assisted = game.history.filter(item => item.hinted && (item.kind === "first" || item.kind === "retry")).length;
   const timedOut = game.history.filter(item => item.kind === "timeout").length;
   ui.resultTitle.textContent = `${riders[0].hamster.name}拿到第 ${rank} 名！`;
-  ui.resultCopy.textContent = `第一次答对 ${first} 题${retries ? `，看提示后又答对 ${retries} 题` : ""}${timedOut ? `，有 ${timedOut} 题超时` : ""}。`;
+  ui.resultCopy.textContent = `独立答对 ${independent.length} 题${assisted ? `，看提示后答对 ${assisted} 题` : ""}${timedOut ? `，有 ${timedOut} 题超时` : ""}。`;
+  const skills = new Map();
+  for (const { problem } of independent) {
+    skills.set(problem.method, (skills.get(problem.method) ?? 0) + 1);
+  }
+  const strongest = [...skills].sort((a, b) => b[1] - a[1])[0];
+  ui.skillSummary.hidden = !strongest;
+  ui.skillSummary.textContent = strongest ? `「${strongest[0]}」有 ${strongest[1]} 题是你自己算对的。` : "";
+  ui.practiceStart.textContent = "赛后练 3 题";
   ui.stationResults.replaceChildren(...game.checkpoints.map(({ number, solved, rank: place }) => {
     const card = document.createElement("li");
     card.textContent = `第 ${number} 站 · ${solved}/${raceRules.stationSize} 题 · 第 ${place} 名`;
@@ -405,13 +433,87 @@ function finishRace(now) {
     item.append(label, name);
     return item;
   }));
-  ui.worked.replaceChildren(...game.history.map(({ problem, kind }) => {
+  ui.worked.replaceChildren(...game.history.map(({ problem }) => {
     const item = document.createElement("li");
-    item.textContent = `${problem.text} = ${problem.answer}${kind !== "first" ? `。${problem.hint}` : ""}`;
+    item.textContent = `${problem.text} = ${problem.answer}。${problem.solution}`;
     return item;
   }));
   paintTrack(now);
-  ui.resultTitle.focus({ preventScroll: true });
+  ui.resultTitle.focus();
+}
+
+function showPractice() {
+  if (game?.phase !== "finished") return;
+  ui.results.hidden = true;
+  ui.practice.hidden = false;
+  ui.game.dataset.practicing = "true";
+  if (!game.practice) {
+    game.practice = { questions: raceRules.practiceQuestions(game.history, difficult), index: 0, correct: 0 };
+    openPracticeQuestion();
+  }
+  ui.practiceTitle.focus();
+}
+
+function openPracticeQuestion() {
+  const practice = game.practice;
+  const problem = practice.questions[practice.index];
+  practice.retried = false;
+  ui.practiceTitle.textContent = "赛后练一练";
+  ui.practiceProgress.textContent = `${practice.index + 1} / ${practice.questions.length} 题`;
+  ui.practiceMethod.textContent = problem.method;
+  ui.practiceQuestion.textContent = `${problem.text} = ?`;
+  ui.practiceMethod.hidden = false;
+  ui.practiceQuestion.hidden = false;
+  ui.practiceInstructions.hidden = false;
+  ui.practiceReveal.hidden = false;
+  ui.practiceAnswers.hidden = true;
+  ui.practiceFeedback.hidden = true;
+  ui.practiceNext.hidden = true;
+  renderChoices(ui.practiceAnswers, problem, answerPractice);
+}
+
+function answerPractice(value, button) {
+  const practice = game.practice;
+  const problem = practice.questions[practice.index];
+  const correct = value === problem.answer;
+  ui.practiceFeedback.hidden = false;
+  if (!correct && !practice.retried) {
+    practice.retried = true;
+    button.disabled = true;
+    button.dataset.mark = "wrong";
+    ui.practiceFeedback.dataset.tone = "hint";
+    ui.practiceFeedback.textContent = `再试一次。${problem.hint}`;
+    return;
+  }
+  if (correct) practice.correct += 1;
+  for (const choice of ui.practiceAnswers.children) {
+    choice.disabled = true;
+    if (Number(choice.dataset.answer) === problem.answer) choice.dataset.mark = "correct";
+    else if (choice === button) choice.dataset.mark = "wrong";
+  }
+  ui.practiceFeedback.dataset.tone = correct ? "good" : "hint";
+  ui.practiceFeedback.textContent = `${correct ? "答对了！" : "一起看看怎么想。"}${problem.solution}`;
+  ui.practiceNext.textContent = practice.index + 1 === practice.questions.length ? "完成练习" : "下一题";
+  ui.practiceNext.hidden = false;
+}
+
+function nextPracticeQuestion() {
+  const practice = game.practice;
+  practice.index += 1;
+  if (practice.index < practice.questions.length) {
+    openPracticeQuestion();
+    ui.practiceQuestion.focus();
+    return;
+  }
+  ui.practiceTitle.textContent = "练习完成";
+  ui.practiceProgress.textContent = `${practice.questions.length} / ${practice.questions.length} 题`;
+  ui.practiceMethod.hidden = true;
+  ui.practiceQuestion.hidden = true;
+  ui.practiceAnswers.hidden = true;
+  ui.practiceNext.hidden = true;
+  ui.practiceFeedback.dataset.tone = "good";
+  ui.practiceFeedback.textContent = `这次练了 ${practice.questions.length} 题，答对 ${practice.correct} 题。`;
+  ui.practiceTitle.focus();
 }
 
 ui.warmup.addEventListener("click", () => {
@@ -428,10 +530,32 @@ ui.reset.addEventListener("click", () => {
   picks[selected].focus({ preventScroll: true });
 });
 ui.again.addEventListener("click", startRace);
+ui.hint.addEventListener("click", () => {
+  const now = performance.now();
+  if (game?.phase !== "question" || game.hinted) return;
+  if (now >= game.deadline) settle("timeout", null, now);
+  else showHint();
+});
+ui.practiceStart.addEventListener("click", showPractice);
+ui.practiceReveal.addEventListener("click", () => {
+  ui.practiceReveal.hidden = true;
+  ui.practiceInstructions.hidden = true;
+  ui.practiceAnswers.hidden = false;
+  ui.practiceAnswers.firstElementChild.focus();
+});
+ui.practiceNext.addEventListener("click", nextPracticeQuestion);
+ui.practiceBack.addEventListener("click", () => {
+  ui.practice.hidden = true;
+  ui.game.dataset.practicing = "false";
+  ui.results.hidden = false;
+  ui.practiceStart.textContent = game.practice.index === game.practice.questions.length ? "查看练习结果" : "继续练习";
+  ui.practiceStart.focus();
+});
 window.addEventListener("keydown", event => {
-  if (game?.phase !== "question" || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   if (!/^[1-4]$/.test(event.key)) return;
-  const button = ui.answers.children[Number(event.key) - 1];
+  const choices = !ui.practice.hidden && !ui.practiceAnswers.hidden ? ui.practiceAnswers : game?.phase === "question" ? ui.answers : null;
+  const button = choices?.children[Number(event.key) - 1];
   if (!button || button.disabled) return;
   event.preventDefault();
   button.click();
