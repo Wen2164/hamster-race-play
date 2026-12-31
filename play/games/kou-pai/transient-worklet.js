@@ -1,15 +1,44 @@
+class Biquad {
+  state1 = 0;
+  state2 = 0;
+
+  constructor(type, frequency, q) {
+    const angle = 2 * Math.PI * frequency / sampleRate;
+    const cosine = Math.cos(angle);
+    const alpha = Math.sin(angle) / (2 * q);
+    this.a1 = -2 * cosine / (1 + alpha);
+    this.a2 = (1 - alpha) / (1 + alpha);
+    if (type === "highpass") {
+      this.b0 = (1 + cosine) / (2 * (1 + alpha));
+      this.b1 = -2 * this.b0;
+      this.b2 = this.b0;
+    } else {
+      this.b0 = alpha / (1 + alpha);
+      this.b1 = 0;
+      this.b2 = -this.b0;
+    }
+  }
+
+  step(sample) {
+    const value = this.b0 * sample + this.state1;
+    this.state1 = this.b1 * sample - this.a1 * value + this.state2;
+    this.state2 = this.b2 * sample - this.a2 * value;
+    return value;
+  }
+}
+
 class MouthTransient extends AudioWorkletProcessor {
-  bass = 0;
-  lowPass = 0;
-  bassStep = 1 - Math.exp(-2 * Math.PI * 740 / sampleRate);
-  lowPassStep = 1 - Math.exp(-2 * Math.PI * 2300 / sampleRate);
+  input = new Biquad("highpass", 135, Math.SQRT1_2);
+  bass = new Biquad("bandpass", 410, .82);
+  middle = new Biquad("bandpass", 1160, 1.52);
+  treble = new Biquad("highpass", 2700, Math.SQRT1_2);
   envelope = 0;
   floor = .0015;
-  candidate = null;
-  latest = -Infinity;
+  started = null;
+  pulse = null;
+  lastStrongPeak = -Infinity;
   reported = -Infinity;
   sensitivity = 50;
-  waitingForQuiet = false;
 
   constructor() {
     super();
@@ -19,68 +48,79 @@ class MouthTransient extends AudioWorkletProcessor {
   process(inputs) {
     const samples = inputs[0]?.[0];
     if (!samples?.length) return true;
-    let power = 0;
-    let highPower = 0;
-    let bassPower = 0;
-    let peak = 0;
-
+    let power = 0, low = 0, mid = 0, high = 0;
     for (const sample of samples) {
-      this.bass += (sample - this.bass) * this.bassStep;
-      this.lowPass += (sample - this.lowPass) * this.lowPassStep;
-      peak = Math.max(peak, Math.abs(sample));
-      power += sample * sample;
-      highPower += (sample - this.lowPass) ** 2;
-      bassPower += this.bass * this.bass;
+      const value = this.input.step(sample);
+      power += value * value;
+      low += this.bass.step(value) ** 2;
+      mid += this.middle.step(value) ** 2;
+      high += this.treble.step(value) ** 2;
     }
     const level = Math.sqrt(power / samples.length);
     const now = currentTime;
-    const threshold = Math.max(.024 * Math.pow(.105, this.sensitivity / 100), this.floor * 3.6);
-    const oldEnvelope = this.envelope;
-    this.envelope = this.envelope * .83 + level * .17;
-    let completed = null;
+    this.started ??= now;
+    const priming = now - this.started < .16;
+    const previousLevel = this.envelope;
+    this.envelope += (level - this.envelope) * .19;
+    const ratio = 3.35 - this.sensitivity * .016;
+    const minimum = .017 * Math.pow(.08, this.sensitivity / 100);
+    const threshold = Math.max(minimum, this.floor * ratio);
+    let detected = null;
 
-    if (level < threshold * .7) this.waitingForQuiet = false;
-    if (!this.candidate && !this.waitingForQuiet && now - this.latest > .105 &&
-        level > threshold && level > oldEnvelope * 2.0 && peak > threshold * 1.6) {
-      this.candidate = { time: now, total: 0, high: 0, low: 0, tail: 0, max: 0, quietBlocks: 0 };
-      this.waitingForQuiet = true;
+    if (!priming && !this.pulse && now - this.lastStrongPeak > .105 &&
+        level > threshold && level > previousLevel * 1.42) {
+      this.pulse = {
+        began: now, peakTime: now, peakLevel: 0, threshold, floor: this.floor,
+        power: 0, low: 0, mid: 0, high: 0, quietFor: 0
+      };
     }
-
-    if (this.candidate) {
-      const pulse = this.candidate;
-      const age = now - pulse.time;
-      pulse.total += power;
-      pulse.high += highPower;
-      pulse.low += bassPower;
-      pulse.max = Math.max(pulse.max, power);
-      if (age > .008) pulse.tail += power;
-      pulse.quietBlocks = power < Math.max(threshold ** 2 * samples.length * .36, pulse.max * .045)
-        ? pulse.quietBlocks + 1 : 0;
-      if (age > .061) {
-        this.candidate = null;
-      } else if (pulse.quietBlocks >= 2) {
-        const high = pulse.high / pulse.total;
-        if (high >= .012) {
-          const duration = pulse.total / pulse.max * samples.length / sampleRate;
-          completed = {
-            time: pulse.time,
-            features: [Math.min(1, high), Math.min(1, pulse.low / pulse.total),
-              Math.min(1, duration / .026), Math.min(1, pulse.tail / pulse.total)]
-          };
-          this.latest = now;
-        }
-        this.candidate = null;
+    const pulse = this.pulse;
+    if (pulse) {
+      const blockTime = samples.length / sampleRate;
+      const age = now - pulse.began;
+      if (level > pulse.peakLevel) {
+        pulse.peakLevel = level;
+        pulse.peakTime = now;
       }
+      if (level > Math.max(pulse.floor * 1.45, pulse.peakLevel * .18)) {
+        pulse.power += power;
+        pulse.low += low;
+        pulse.mid += mid;
+        pulse.high += high;
+      }
+      if (level < Math.max(pulse.floor * 1.55, pulse.peakLevel * .29)) {
+        pulse.quietFor += blockTime;
+      } else {
+        pulse.quietFor = 0;
+      }
+      const settled = age >= .050 && pulse.quietFor >= .010;
+      const timedOut = age >= .096 && (now - pulse.peakTime >= .014 || age >= .118);
+      if (settled || timedOut) {
+        const decayed = settled || level < pulse.peakLevel * .37;
+        const duration = pulse.power / (sampleRate * pulse.peakLevel ** 2);
+        const strength = pulse.peakLevel / pulse.threshold;
+        if (decayed && duration < .038 && strength >= 1.68) {
+          if (strength >= 2.5) this.lastStrongPeak = pulse.peakTime;
+          detected = {
+            // Use the main attack for rhythm timing, even when a softer noise started the detection.
+            time: Math.max(pulse.began, pulse.peakTime - .006),
+            features: [Math.min(1, pulse.low / pulse.power), Math.min(1, pulse.mid / pulse.power),
+              Math.min(1, pulse.high / pulse.power),
+              Math.min(1, duration / .038)]
+          };
+        }
+        this.pulse = null;
+      }
+    } else {
+      const adaptation = level < this.floor ? .045 : priming ? .027 : .008;
+      this.floor = Math.max(.0008, this.floor + (Math.min(level, this.floor * 2.5) - this.floor) * adaptation);
     }
 
-    if (!this.candidate && level < threshold * .85) {
-      this.floor = Math.max(.001, this.floor * .995 + level * .005);
-    }
-    if (completed || now - this.reported > .045) {
-      this.port.postMessage({ level, ...completed });
+    if (detected || now - this.reported >= .045) {
+      this.port.postMessage({ level, ...detected });
       this.reported = now;
     }
-    // The processor deliberately leaves its output silent.
+    // Only analysis runs here. The worklet's output is intentionally silent.
     return true;
   }
 }

@@ -1,5 +1,5 @@
 import { chart, displayBpm, trackDuration, trackFiles } from "./track.mjs?v=3";
-import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=3";
+import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=4";
 
 const $ = (id) => document.getElementById(id);
 const board = $("board");
@@ -12,6 +12,7 @@ const lanes = Object.fromEntries(Object.keys(controls).map((lane) => [lane, boar
 const labels = { lip: "张合嘴", click: "弹舌" };
 const keyLanes = { KeyF: "lip", KeyJ: "click" };
 const bestKey = "best.twoSounds";
+const soundProfileKey = "koupai.soundProfile.v4";
 const inWechat = /MicroMessenger/i.test(navigator.userAgent);
 const countIn = 3;
 const lookAhead = 1.75;
@@ -325,6 +326,7 @@ function act(lane, at = performance.now(), mouth = false) {
 
 const micFlashes = {};
 let calibration = null;
+let calibrationChanged = false;
 const sensors = new MouthSensors({
   level: (level) => {
     const amplitude = Math.min(1, .23 + Math.sqrt(level) * 3.1);
@@ -346,8 +348,9 @@ const sensors = new MouthSensors({
 });
 sensors.setSensitivity(sensitivity);
 try {
-  const previousProfile = JSON.parse(localStorage.getItem("koupai.soundProfile"));
+  const previousProfile = JSON.parse(localStorage.getItem(soundProfileKey));
   if (isSoundProfile(previousProfile)) sensors.profile = previousProfile;
+  else calibrationChanged = localStorage.getItem("koupai.soundProfile") !== null;
 } catch { /* calibration remains optional */ }
 
 function flashMic(lane) {
@@ -408,7 +411,11 @@ async function toggleDevices() {
   try {
     await sensors.enable(initAudio());
     if (sensors.stream) {
-      updateDeviceMessage(sensors.profile ? "已应用声音校准。试试「啵」和「嗒」。" : "试试「啵」和「嗒」。识别串轨时可以校准。");
+      if (calibrationChanged) {
+        updateDeviceMessage("识别已更新。可以先试拍，或重新校准两种声音。");
+      } else {
+        updateDeviceMessage(sensors.profile ? "已应用声音校准。试试「啵」和「嗒」。" : "试试「啵」和「嗒」。识别串轨时可以校准。");
+      }
     }
   } catch (error) {
     const help = inWechat
@@ -460,7 +467,8 @@ function capturePulse(features, at) {
     return;
   }
   sensors.profile = profile;
-  try { localStorage.setItem("koupai.soundProfile", JSON.stringify(profile)); } catch { /* optional storage */ }
+  calibrationChanged = false;
+  try { localStorage.setItem(soundProfileKey, JSON.stringify(profile)); } catch { /* optional storage */ }
   $("calibration").close();
   updateDeviceMessage("两种声音已校准。可以到自由练习试拍。");
 }

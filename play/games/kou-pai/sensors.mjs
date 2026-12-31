@@ -1,4 +1,4 @@
-const weights = [1.3, 1.0, .42, .35];
+const weights = [1.0, 1.4, .8, .34];
 const kinds = ["lip", "click"];
 
 function distance(a, b) {
@@ -6,40 +6,46 @@ function distance(a, b) {
     total + weights[index] * (value - b[index]) ** 2, 0));
 }
 
-export function fitSoundProfile(samples) {
-  if (!kinds.every((kind) => samples[kind].length === 3)) return null;
-  const profile = {};
-  for (const kind of kinds) {
-    const center = weights.map((_, i) => samples[kind].map((features) => features[i]).sort((a, b) => a - b)[1]);
-    const spread = Math.max(...samples[kind].map((features) => distance(center, features)));
-    profile[kind] = { center, spread };
-  }
-  const separation = distance(profile.lip.center, profile.click.center);
-  if (separation < Math.max(.10, Math.max(profile.lip.spread, profile.click.spread) * 1.35)) return null;
-  return profile;
+function validFeatures(features) {
+  return Array.isArray(features) && features.length === weights.length &&
+    features.every((value) => Number.isFinite(value) && value >= 0 && value <= 1);
 }
 
 export function isSoundProfile(profile) {
-  return kinds.every((kind) => {
-    const entry = profile?.[kind];
-    return Array.isArray(entry?.center) &&
-      entry.center.length === weights.length &&
-      entry.center.every((value) => Number.isFinite(value) && value >= 0 && value <= 1) &&
-      Number.isFinite(entry.spread) && entry.spread >= 0 && entry.spread <= 2;
-  });
+  return kinds.every((kind) =>
+    Array.isArray(profile?.[kind]) && profile[kind].length === 3 && profile[kind].every(validFeatures));
 }
 
-function classify(features, profile) {
-  if (!profile) {
-    const [bright, bass, duration] = features;
-    return bright * 1.4 - bass * .82 - duration * .15 > .11 ? "click" : "lip";
+export function fitSoundProfile(samples) {
+  if (!isSoundProfile(samples)) return null;
+  const overlap = samples.lip.some((lip) => samples.click.some((click) => distance(lip, click) < .10));
+  return overlap ? null : { lip: samples.lip.slice(), click: samples.click.slice() };
+}
+
+function defaultLane([bass, middle, treble, duration]) {
+  if (duration > .62 && middle < .22 && treble < .24) return null;
+  if (middle + treble < .11 && duration > .22) return null;
+  // Tongue clicks can have a strong middle-frequency resonance or a very short bright attack.
+  if ((middle >= .34 && middle > bass * 1.68) ||
+      (treble >= .42 && bass < .127) || (treble >= .49 && duration < .187)) return "click";
+  if (bass >= .33 || treble >= .30) return "lip";
+  return null;
+}
+
+export function classifySound(features, profile = null) {
+  const lane = defaultLane(features);
+  if (!profile || !lane) return lane;
+  const lipDistance = Math.min(...profile.lip.map((sample) => distance(features, sample)));
+  const clickDistance = Math.min(...profile.click.map((sample) => distance(features, sample)));
+  if (Math.min(lipDistance, clickDistance) <= .20 && Math.abs(lipDistance - clickDistance) >= .064) {
+    return lipDistance < clickDistance ? "lip" : "click";
   }
-  const lipDistance = distance(features, profile.lip.center);
-  const clickDistance = distance(features, profile.click.center);
-  const kind = lipDistance < clickDistance ? "lip" : "click";
-  const separation = distance(profile.lip.center, profile.click.center);
-  const limit = Math.max(.20, profile[kind].spread * 2.5, separation * .53);
-  return Math.min(lipDistance, clickDistance) <= limit ? kind : null;
+  // A clearly shaped sound may vary from the three samples. Keep weak unmatched bursts silent.
+  const [bass, middle, treble, duration] = features;
+  const distinctive = lane === "click"
+    ? middle >= .35 || treble >= .50
+    : (bass >= .41 && (middle >= .085 || treble >= .09)) || (treble >= .40 && duration <= .56);
+  return distinctive ? lane : null;
 }
 
 export class MouthSensors {
@@ -47,6 +53,7 @@ export class MouthSensors {
   sensitivity = 50;
   profile = null;
   generation = 0;
+  lastHit = {};
 
   constructor(callbacks) {
     this.callbacks = callbacks;
@@ -63,7 +70,7 @@ export class MouthSensors {
     });
     try {
       if (!await resumed) throw new Error("无法启动浏览器音频");
-      this.workletModule ||= audio.audioWorklet.addModule(new URL("transient-worklet.js?v=3", import.meta.url))
+      this.workletModule ||= audio.audioWorklet.addModule(new URL("transient-worklet.js?v=4", import.meta.url))
         .catch((error) => { this.workletModule = null; throw error; });
       await this.workletModule;
       if (generation !== this.generation) {
@@ -71,6 +78,7 @@ export class MouthSensors {
         return;
       }
       this.stream = stream;
+      this.lastHit = {};
       this.worklet = new AudioWorkletNode(audio, "mouth-transient", { outputChannelCount: [1] });
       this.micSource = audio.createMediaStreamSource(stream);
       this.worklet.port.onmessage = ({ data }) => {
@@ -78,7 +86,9 @@ export class MouthSensors {
         this.callbacks.level(data.level);
         if (data.features) {
           const at = performance.now() + (data.time - audio.currentTime) * 1000;
-          const lane = classify(data.features, this.profile);
+          let lane = classifySound(data.features, this.profile);
+          if (lane && data.time - (this.lastHit[lane] ?? -Infinity) > .105) this.lastHit[lane] = data.time;
+          else lane = null;
           this.callbacks.sound(data.features, lane, at);
         }
       };
