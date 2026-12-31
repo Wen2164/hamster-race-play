@@ -62,12 +62,10 @@ nav { display: flex; align-items: center; gap: 16px; }
 .track-header { min-height: 88px; display: flex; justify-content: space-between; align-items: center; gap: 15px; padding: 15px 23px; background: #1c182b; }
 .track { display: flex; align-items: center; min-width: 0; gap: 13px; }
 .track-details { min-width: 0; }
-.track-picker { position: relative; width: fit-content; max-width: 100%; }
-.track-picker::after { content: ""; position: absolute; pointer-events: none; width: 6px; height: 6px; border: solid #d7c6fb; border-width: 0 1px 1px 0; transform: translateY(-65%) rotate(45deg); right: 10px; top: 50%; }
-.track select { appearance: none; width: 100%; min-width: 106px; min-height: 32px; padding: 4px 25px 5px 8px; color: #f3effb; background: #2c233f; border: 1px solid #564674; border-radius: 7px; font: inherit; font-weight: 750; font-size: 16px; line-height: 1.2; outline-offset: 3px; }
-.track select:focus-visible { outline: 2px solid var(--mint); }
-.track select:disabled { opacity: 1; border-color: #453953; background: #221c32; cursor: default; }
-.track-picker:has(select:disabled)::after { opacity: .38; }
+.track-picker { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 38px; padding: 5px 8px; text-align: left; color: #f3effb; background: #2c233f; border: 1px solid #564674; border-radius: 7px; font-size: 15px; font-weight: 750; touch-action: manipulation; }
+.track-picker:hover { background: #36284e; border-color: #8066a5; }
+.track-picker span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-picker-label { color: #d4c3f1; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .track p { font-size: 11px; color: var(--subtle); line-height: 1.3; margin-top: 4px; }
 .track-art { width: 52px; height: 52px; border-radius: 10px; border: 1px solid #8154aa; background: linear-gradient(145deg, #56278b, #3a295c 55%, #221637); position: relative; overflow: hidden; flex: 0 0 auto; }
 .track-art::before { content: ""; position: absolute; width: 33px; height: 33px; border-radius: 50%; left: 9px; top: 8px; background: linear-gradient(#ffd5da, #e780b6 63%, #8860bd); box-shadow: 0 0 14px #eda7cd83; }
@@ -130,6 +128,7 @@ nav { display: flex; align-items: center; gap: 16px; }
 .board-actions { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 15px; }
 .corner-button { position: absolute; z-index: 7; right: 10px; bottom: 9px; display: inline-flex; align-items: center; gap: 6px; background: #261d37; color: #ddcfee; border: 1px solid #57476d; padding: 4px 8px; border-radius: 6px; font-size: 11px; }
 .corner-button:hover { background: #3c2e52; }
+.round-clock { position: absolute; left: 10px; bottom: 9px; z-index: 5; padding: 5px 7px; border: 1px solid #57476d; border-radius: 6px; background: #261d37; color: #e7d9fa; font: 600 12px/1.35 "Cascadia Mono", Consolas, monospace; }
 .results { padding: 17px; }
 .results h3 { color: var(--accent); font-size: 16px; }
 .result-score { display: block; font-size: clamp(35px, 6vw, 60px); line-height: 1.35; }
@@ -196,6 +195,26 @@ dialog h2 { margin-right: 36px; font-size: 20px; }
 .slider-label { display: flex; align-items: center; justify-content: space-between; margin-top: 17px; font-size: 14px; }
 .slider-label output { color: var(--mint); }
 input[type="range"] { width: 100%; accent-color: var(--accent); }
+.song-dialog { width: min(695px, calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow-y: auto; }
+.song-layout { display: grid; grid-template-columns: minmax(160px, .9fr) minmax(0, 1.25fr); align-items: start; gap: 14px; margin-top: 15px; }
+.song-options { display: grid; gap: 6px; }
+.song-option { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 46px; padding: 7px 9px; text-align: left; color: #e8dff3; background: #261e34; border: 1px solid #48385e; border-radius: 8px; font-size: 13px; touch-action: manipulation; }
+.song-option span:first-child { font-weight: 750; }
+.song-option span:last-child { color: #c7b6dd; font-size: 11px; white-space: nowrap; }
+.song-option:hover { background: #352847; }
+.song-option[aria-pressed="true"] { color: #f9f3ff; background: #493666; border-color: #a183d4; }
+.song-ranks { min-width: 0; background: #171222; border: 1px solid #423254; border-radius: 9px; padding: 10px; }
+.song-ranks h3 { color: #ddcef4; font-size: 14px; line-height: 1.4; margin-bottom: 7px; }
+.rank-empty { padding: 11px 0; color: #b5a8c8; font-size: 13px; }
+.rank-scroll { max-height: min(245px, 36vh); overflow: auto; }
+.rank-scroll table { border-collapse: collapse; width: 100%; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rank-scroll th, .rank-scroll td { padding: 6px 4px; border-bottom: 1px solid #383049; white-space: nowrap; }
+.rank-scroll thead th { position: sticky; top: 0; background: #21192f; color: #bcaecc; }
+.rank-scroll tr > :first-child { text-align: left; }
+.rank-scroll small { display: block; color: #b5a8c8; font-size: 10px; }
+.song-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; margin-top: 13px; }
+.song-footer p { color: #c8b9dc; font-size: 12px; line-height: 1.55; }
+.song-footer button { flex: 0 0 auto; min-height: 44px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 850px) {
@@ -246,11 +265,26 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   .sound-icon { display: none; }
   #sound-label { font-size: 11px; }
   .track-art { display: none; }
+  .track-picker { display: grid; gap: 2px; width: 100%; font-size: 14px; }
   .track p { font-size: 10px; }
+}
+@media (max-width: 540px) {
+  .song-dialog { padding: 15px; }
+  .song-layout { grid-template-columns: 1fr; gap: 10px; }
+  .song-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .song-option { padding-inline: 6px; font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .brand { font-size: 18px; gap: 6px; white-space: nowrap; }
+  .brand-icon { width: 28px; height: 28px; }
+  nav .quiet-button { font-size: 11px; padding-inline: 4px; }
+  nav .info-icon { display: none; }
+  .intro { gap: 10px; }
+  .intro h1 { font-size: 30px; }
 }
 @media (pointer: coarse) {
   nav .quiet-button, .corner-button, .device-actions .quiet-button, .dialog-close { min-height: 44px; }
-  .track select { min-height: 44px; }
+  .track-picker { min-height: 44px; }
   .quiet-button, .primary-button, .outline-button, .corner-button { touch-action: manipulation; }
   .pad kbd, .corner-button kbd, footer { display: none; }
 }

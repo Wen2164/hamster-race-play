@@ -11,7 +11,7 @@
   <meta property="og:description" content="张合嘴发一声「啵」，弹舌发一声「嗒」。跟着音符打拍。">
   <meta property="og:url" content="https://wen2164.github.io/hamster-race-play/play/games/kou-pai/">
   <title>口拍 · 嘴巴打节拍</title>
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="site-header">
@@ -34,7 +34,7 @@
         <p id="playback-notice" class="playback-notice" role="status" hidden></p>
         <p id="input-notice" class="input-notice" role="status" hidden></p>
       </div>
-      <div class="best"><span class="best-icon" aria-hidden="true">✦</span><div><span>曲目最高分</span><strong id="best-score">000000</strong></div></div>
+      <div class="best"><span class="best-icon" aria-hidden="true">✦</span><div><span>曲目榜首</span><strong id="best-score">000000</strong></div></div>
     </div>
 
     <div class="layout">
@@ -43,8 +43,9 @@
           <div class="track">
             <div class="track-art" aria-hidden="true"><div></div></div>
             <div class="track-details">
-              <label class="sr-only" for="track-select">选择曲目</label>
-              <div class="track-picker"><select id="track-select"></select></div>
+              <button class="track-picker" id="choose-track" type="button" aria-haspopup="dialog" aria-label="选曲与积分榜">
+                <span id="track-name"></span><span class="track-picker-label">选曲 · 榜单</span>
+              </button>
               <p id="track-gap"></p>
             </div>
           </div>
@@ -76,11 +77,12 @@
               <h3>关卡结束</h3>
               <strong id="result-score" class="result-score"></strong>
               <div id="result-details" class="result-details"></div>
-              <div class="board-actions"><button id="restart" class="primary-button" type="button">再来一局</button><button id="results-back" class="outline-button" type="button">返回</button></div>
+              <div class="board-actions"><button id="restart" class="primary-button" type="button">再来一局</button><button id="results-rank" class="outline-button" type="button">积分榜</button><button id="results-back" class="quiet-button" type="button">返回</button></div>
             </div>
           </div>
           <button class="corner-button" id="pause" type="button" hidden>暂停 <kbd>Esc</kbd></button>
           <button class="corner-button" id="exit-practice" type="button" hidden>退出练习 <kbd>Esc</kbd></button>
+          <span class="round-clock" id="round-time" aria-label="本局剩余时间" hidden>1:30</span>
         </div>
 
         <div class="input-pad">
@@ -115,12 +117,34 @@
     <div id="announcement" class="sr-only" role="status"></div>
   </main>
 
+  <dialog class="song-dialog" id="song-dialog" aria-labelledby="song-dialog-title">
+    <button class="dialog-close" id="close-song-dialog" type="button" aria-label="关闭选曲">×</button>
+    <h2 id="song-dialog-title">选曲与积分榜</h2>
+    <div class="song-layout">
+      <div class="song-options" id="song-options" role="group" aria-label="曲目列表"></div>
+      <section class="song-ranks" aria-labelledby="rank-title">
+        <h3 id="rank-title">本机积分榜</h3>
+        <p class="rank-empty" id="rank-empty">这首曲子还没有完成记录。</p>
+        <div class="rank-scroll" id="rank-scroll" hidden>
+          <table aria-labelledby="rank-title">
+            <thead><tr><th scope="col">排名</th><th scope="col">积分</th><th scope="col">准确率</th><th scope="col">连击</th></tr></thead>
+            <tbody id="rank-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div class="song-footer">
+      <p id="song-action-note">每局 90 秒，完成后计入本机前 10 名。</p>
+      <button class="primary-button" id="start-selected-track" type="button">开始这首</button>
+    </div>
+  </dialog>
+
   <dialog id="guide">
     <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
     <h2>怎么玩</h2>
     <ol class="guide-list">
       <li>启用麦克风。试着抿唇再张开，发出一声「啵」。再用舌尖弹上颚，发出一声「嗒」。</li>
-      <li>选一首曲子。音符到线时发声，换动作前会留两拍空白。两种声音容易串轨时，点「校准声音」各采集三次。</li>
+      <li>点「选曲 · 榜单」挑歌。每局 90 秒，音符到线时发声，换动作前有两拍空白。</li>
       <li>按 <kbd>F</kbd> <kbd>J</kbd> 或点屏幕按钮也能打拍。按 <kbd>Esc</kbd> 暂停。</li>
     </ol>
     <form method="dialog"><button class="primary-button">知道了</button></form>
@@ -145,6 +169,6 @@
     <form method="dialog"><button class="primary-button">完成</button></form>
   </dialog>
   <audio id="track-audio" preload="none"></audio>
-  <script type="module" src="game.mjs?v=6"></script>
+  <script type="module" src="game.mjs?v=7"></script>
 </body>
 </html>

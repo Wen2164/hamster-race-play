@@ -1,5 +1,6 @@
-import { countIn, tracks } from "./track.mjs?v=6";
+import { countIn, roundDuration, tracks } from "./track.mjs?v=7";
 import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=4";
+import { addScore, isScoreStorageKey, scoresFor } from "./leaderboard.mjs?v=7";
 
 const $ = (id) => document.getElementById(id);
 const board = $("board");
@@ -35,27 +36,30 @@ function saveNumber(key, value) {
   try { localStorage.setItem("koupai." + key, String(value)); } catch { /* optional storage */ }
 }
 
-const trackSelect = $("track-select");
-const trackBuffers = new Map();
-const bestKey = (track) => "best.track." + track.id;
+const songDialog = $("song-dialog");
+const songButtons = new Map();
+const scoreDate = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 let currentTrack = tracks[0];
 try {
   const remembered = localStorage.getItem(trackChoiceKey);
   currentTrack = tracks.find((track) => track.id === remembered) || currentTrack;
 } catch { /* selecting a track does not require storage */ }
-let best = readNumber(bestKey(currentTrack), 0, 0, currentTrack.chart.length * 1000);
+let menuTrack = currentTrack;
+let resumeOnSongClose = false;
+let best = scoresFor(currentTrack)[0]?.score ?? 0;
 let sensitivity = readNumber("sensitivity", 50, 0, 100);
 let offset = readNumber("offset", 0, -150, 150);
 let muted = Boolean(readNumber("muted", 0, 0, 1));
 let mode = "idle";
 let session = null;
-let audio, trackGain, source;
+let audio, trackGain, source, trackBuffer;
 let origin = 0;
 let elapsedAtPause = 0;
-let resuming = false;
+let resuming = null;
 let launch = 0;
 let frame = 0;
 let lastProgress = 0;
+let lastSecond = -1;
 const flashes = {};
 
 function initAudio() {
@@ -70,14 +74,16 @@ function initAudio() {
 }
 
 function getTrack(track) {
-  if (!trackBuffers.has(track.id)) {
-    const buffer = loadTrack(track).catch((error) => {
-      trackBuffers.delete(track.id);
+  if (trackBuffer?.id === track.id) return trackBuffer.promise;
+  const entry = {
+    id: track.id,
+    promise: loadTrack(track).catch((error) => {
+      if (trackBuffer === entry) trackBuffer = null;
       throw error;
-    });
-    trackBuffers.set(track.id, buffer);
-  }
-  return trackBuffers.get(track.id);
+    })
+  };
+  trackBuffer = entry;
+  return entry.promise;
 }
 
 async function loadTrack(track) {
@@ -149,7 +155,7 @@ function setMode(next) {
   if (next === "loading") $("board-message").textContent = "载入中…";
   if (next === "paused") $("board-message").textContent = "已暂停";
   $("calibrate").disabled = ["running", "countdown", "loading"].includes(next);
-  trackSelect.disabled = ["loading", "countdown", "running", "paused"].includes(next);
+  $("round-time").hidden = !["countdown", "running", "paused"].includes(next);
 }
 
 function noteElement(lane) {
@@ -181,7 +187,7 @@ function showIdle({ focusStart = true } = {}) {
 }
 
 function updateTrackDetails() {
-  trackSelect.value = currentTrack.id;
+  $("track-name").textContent = currentTrack.title + " · " + currentTrack.bpm + " BPM";
   $("track-gap").textContent = "换动作约 " + currentTrack.switchGap.toFixed(1).replace(/\.0$/, "") + " 秒";
 }
 
@@ -199,6 +205,13 @@ function updateProgress(progress) {
   $("progress-fill").parentElement.setAttribute("aria-valuenow", value);
 }
 
+function updateRoundTime(remaining) {
+  const seconds = Math.max(0, Math.ceil(remaining));
+  if (seconds === lastSecond) return;
+  lastSecond = seconds;
+  $("round-time").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
 function say(message) {
   $("announcement").textContent = message;
 }
@@ -210,7 +223,7 @@ function reportPlayback(message = "") {
 }
 
 async function startGame() {
-  if (trackSelect.disabled) return;
+  if (["loading", "countdown", "running", "paused"].includes(mode)) return;
   const track = currentTrack;
   const native = inWechat || !AudioEngine;
   const request = ++launch;
@@ -230,7 +243,7 @@ async function startGame() {
       buffer = await getTrack(track);
       duration = buffer.duration - countIn;
     }
-    if (!Number.isFinite(duration) || duration <= 0) throw new Error("配乐时长无效");
+    if (!Number.isFinite(duration) || duration < roundDuration) throw new Error("配乐时长不足");
   } catch (error) {
     if (request !== launch) return;
     showIdle();
@@ -242,12 +255,13 @@ async function startGame() {
   }
   if (request !== launch) return;
   session = {
-    track, native, duration,
+    track, native, duration: roundDuration,
     notes: track.chart.map((note) => ({ ...note, result: null, element: null })),
     buffer, score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0
   };
   updateStats();
   updateProgress(0);
+  updateRoundTime(roundDuration);
   if (!native) scheduleTrack(buffer, -countIn);
   setMode("countdown");
   $("board-message").textContent = String(countIn);
@@ -269,9 +283,9 @@ function pauseGame() {
 }
 
 async function resumeGame() {
-  if (mode !== "paused" || resuming) return;
   const round = session;
-  resuming = true;
+  if (mode !== "paused" || resuming === round) return;
+  resuming = round;
   try {
     if (round.native) await playTrackAudio();
     else await audio.resume();
@@ -286,7 +300,7 @@ async function resumeGame() {
       $("board-message").textContent = "配乐未恢复，请再点继续游戏";
     }
   } finally {
-    resuming = false;
+    if (resuming === round) resuming = null;
   }
 }
 
@@ -296,12 +310,10 @@ function finishGame() {
   setMode("results");
   stopPlayback();
   updateProgress(1);
-  if (session.score > best) {
-    best = session.score;
-    saveNumber(bestKey(session.track), best);
-    updateStats();
-  }
   const accuracy = Math.round(100 * session.score / (session.notes.length * 1000));
+  const scores = addScore(session.track, { score: session.score, accuracy, combo: session.maxCombo });
+  best = scores[0]?.score ?? 0;
+  updateStats();
   $("result-score").textContent = scoreText(session.score);
   $("result-details").textContent =
     "准确率 " + accuracy + "%　最高连击 " + session.maxCombo + "　漏拍 " + session.miss;
@@ -326,6 +338,7 @@ function tick() {
   }
 
   updateProgress(elapsed / duration);
+  updateRoundTime(duration - Math.max(0, elapsed));
   for (const note of session.notes) {
     if (note.result) continue;
     const remaining = note.time - elapsed;
@@ -555,19 +568,76 @@ function updateSettings() {
   trackAudio.muted = muted;
 }
 
+function renderSongMenu() {
+  for (const [id, button] of songButtons) button.setAttribute("aria-pressed", String(id === menuTrack.id));
+  $("rank-title").textContent = menuTrack.title + " · 本机积分榜";
+  const scores = scoresFor(menuTrack);
+  $("rank-empty").hidden = scores.length > 0;
+  $("rank-scroll").hidden = scores.length === 0;
+  $("rank-rows").replaceChildren(...scores.map((score, index) => {
+    const row = document.createElement("tr");
+    const rank = document.createElement("th");
+    rank.scope = "row";
+    rank.textContent = index + 1;
+    row.append(rank);
+    const points = row.insertCell();
+    points.textContent = scoreText(score.score);
+    const date = document.createElement("small");
+    date.textContent = scoreDate.format(score.playedAt);
+    points.append(date);
+    row.insertCell().textContent = score.accuracy + "%";
+    row.insertCell().textContent = score.combo;
+    return row;
+  }));
+  const paused = mode === "paused";
+  const switching = paused && menuTrack !== currentTrack;
+  $("start-selected-track").textContent = switching ? "切换并开始" : paused ? "继续这局" : "开始这首";
+  const note = switching ? "切歌会结束当前局。" : "每局 90 秒，完成后计入本机前 10 名。";
+  $("song-action-note").textContent = resumeOnSongClose ? note + "关闭可继续原局。" : note;
+}
+
+function openSongMenu() {
+  if (songDialog.open) return;
+  resumeOnSongClose = ["running", "countdown"].includes(mode);
+  if (mode === "loading") showIdle({ focusStart: false });
+  else pauseGame();
+  menuTrack = currentTrack;
+  renderSongMenu();
+  songDialog.showModal();
+}
+
+function closeSongMenu(continueRound = true) {
+  const resume = continueRound && resumeOnSongClose && mode === "paused";
+  resumeOnSongClose = false;
+  songDialog.close();
+  if (resume) resumeGame();
+}
+
+function playMenuTrack() {
+  const resume = mode === "paused" && menuTrack === currentTrack;
+  closeSongMenu(false);
+  if (resume) {
+    resumeGame();
+    return;
+  }
+  currentTrack = menuTrack;
+  best = scoresFor(currentTrack)[0]?.score ?? 0;
+  try { localStorage.setItem(trackChoiceKey, currentTrack.id); } catch { /* optional storage */ }
+  updateTrackDetails();
+  showIdle({ focusStart: false });
+  startGame();
+}
+
 $("start").addEventListener("click", startGame);
 $("restart").addEventListener("click", startGame);
-trackSelect.addEventListener("change", () => {
-  if (trackSelect.disabled) return;
-  const next = tracks.find((track) => track.id === trackSelect.value);
-  if (!next || next === currentTrack) return;
-  currentTrack = next;
-  best = readNumber(bestKey(next), 0, 0, next.chart.length * 1000);
-  try { localStorage.setItem(trackChoiceKey, next.id); } catch { /* optional storage */ }
-  updateTrackDetails();
-  reportPlayback();
-  showIdle({ focusStart: false });
+$("choose-track").addEventListener("click", openSongMenu);
+$("results-rank").addEventListener("click", openSongMenu);
+$("close-song-dialog").addEventListener("click", () => closeSongMenu());
+songDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeSongMenu();
 });
+$("start-selected-track").addEventListener("click", playMenuTrack);
 $("practice").addEventListener("click", () => {
   notesLayer.replaceChildren();
   setMode("practice");
@@ -634,6 +704,12 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
+window.addEventListener("storage", (event) => {
+  if (!isScoreStorageKey(event.key)) return;
+  best = scoresFor(currentTrack)[0]?.score ?? 0;
+  updateStats();
+  if (songDialog.open) renderSongMenu();
+});
 window.addEventListener("pagehide", () => {
   if (mode === "loading") showIdle({ focusStart: false });
   else pauseGame();
@@ -642,7 +718,23 @@ window.addEventListener("pagehide", () => {
   updateDeviceMessage("音频仅在本机处理");
 });
 
-for (const track of tracks) trackSelect.add(new Option(track.title + " · " + track.bpm + " BPM", track.id));
+for (const track of tracks) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "song-option";
+  button.dataset.track = track.id;
+  const title = document.createElement("span");
+  title.textContent = track.title;
+  const tempo = document.createElement("span");
+  tempo.textContent = track.bpm + " BPM";
+  button.append(title, tempo);
+  button.addEventListener("click", () => {
+    menuTrack = track;
+    renderSongMenu();
+  });
+  songButtons.set(track.id, button);
+  $("song-options").append(button);
+}
 updateTrackDetails();
 showIdle({ focusStart: false });
 updateSettings();
