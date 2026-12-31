@@ -1,8 +1,9 @@
-import { pets } from "./lessons.js?v=8a7876128f29";
-import { stages, units, words } from "./curriculum.js?v=8a7876128f29";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=8a7876128f29";
-import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=8a7876128f29";
-import { createPetLife, petMotionImage } from "./pet-life.js?v=8a7876128f29";
+import { pets } from "./lessons.js?v=3c5d3941bafc";
+import { stages, units, words } from "./curriculum.js?v=3c5d3941bafc";
+import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=3c5d3941bafc";
+import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=3c5d3941bafc";
+import { onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=3c5d3941bafc";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=3c5d3941bafc";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -274,15 +275,67 @@ function voiceFeedback(singleWord) {
   </div>`;
 }
 
+function modelDownloadText(model) {
+  return `${(model.loaded / 1000000).toFixed(1)} / ${(model.total / 1000000).toFixed(1)} MB`;
+}
+
+function modelDownloadPercent(model) {
+  return Math.min(100, Math.floor(model.loaded / model.total * 100));
+}
+
+function voiceModelContents(model) {
+  const labels = {
+    idle: "语音模型",
+    checking: "正在检查本地模型",
+    downloading: "正在下载语音模型",
+    unpacking: "下载完成，正在解压",
+    initializing: model.cached ? "正在启动本地模型" : "正在初始化识别",
+    saving: "正在保存到本机",
+    ready: "语音模型已就绪",
+    error: "语音模型加载失败",
+  };
+  const canStart = model.phase === "idle" || model.phase === "error";
+  const isLoading = !canStart && model.phase !== "ready";
+  const downloading = model.phase === "downloading";
+  const detail = model.phase === "idle" ? "首次约 41 MB，保存后可在此浏览器复用。" :
+    model.phase === "ready" ? (model.saved ? (model.cached ? "已从本地缓存读取" : "已保存到此浏览器") : "此浏览器未能保存模型，仅本次可用") :
+    model.phase === "error" ? model.message : "";
+  return `<div class="voice-model-row">
+    <span class="voice-model-icon">${icon(model.phase === "ready" ? "check" : "mic")}</span>
+    <div class="voice-model-copy"><strong aria-live="polite">${labels[model.phase]}</strong>
+      ${detail ? `<small>${escapeText(detail)}</small>` : ""}
+      ${downloading ? `<small class="voice-model-bytes">${modelDownloadText(model)}</small>` : ""}
+    </div>
+    ${downloading ? `<b class="voice-model-percent">${modelDownloadPercent(model)}%</b>` : ""}
+    ${canStart ? button(model.phase === "error" ? "重试" : "提前加载", "prepare-voice", "", "secondary voice-prepare") : ""}
+  </div>
+  ${isLoading ? `<progress class="voice-model-track" aria-label="${downloading ? "语音模型下载进度" : labels[model.phase]}" max="100"${downloading ? ` value="${modelDownloadPercent(model)}"` : ""}></progress>` : ""}`;
+}
+
+function updateVoiceModelPanel(model) {
+  const panel = main.querySelector("#voice-model");
+  if (!panel) return;
+  if (panel.dataset.phase !== model.phase) {
+    panel.dataset.phase = model.phase;
+    panel.innerHTML = voiceModelContents(model);
+  } else if (model.phase === "downloading") {
+    panel.querySelector(".voice-model-bytes").textContent = modelDownloadText(model);
+    const percent = modelDownloadPercent(model);
+    panel.querySelector(".voice-model-percent").textContent = `${percent}%`;
+    panel.querySelector("progress").value = percent;
+  }
+}
+
 function voicePanel(word) {
   const exercise = voiceExercise(word);
   const best = state.voiceBest[exercise.key];
   const [english, chinese] = word.examples[exampleIndex];
+  const model = voiceModelStatus();
   const controls = {
     idle: [icon("mic") + " 开始跟读", "record", ""],
     requesting: [icon("clock") + " 正在开启麦克风…", "cancel-recording", " listening"],
     recording: [icon("stop") + " 读完了，开始评分", "record-stop", " listening"],
-    checking: [icon("clock") + (isVoiceModelReady() ? " 正在评分…" : " 正在加载识别模型并评分…"), "cancel-recording", " listening"],
+    checking: [icon("clock") + (model.phase === "ready" ? " 正在评分…" : " 模型就绪后评分…"), "cancel-recording", " listening"],
   };
   const [label, action, className] = controls[micStatus];
   return `<div class="practice-content sentence-content">
@@ -299,11 +352,12 @@ function voicePanel(word) {
       </div>
       ${word.sources ? `<details class="example-credit"><summary>例句出处</summary><a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][0][0]}" target="_blank" rel="noopener noreferrer">原句 · ${escapeText(word.sources[exampleIndex][0][1])}</a> · <a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][1][0]}" target="_blank" rel="noopener noreferrer">译文 · ${escapeText(word.sources[exampleIndex][1][1])}</a></details>` : ""}
     </div>`}
+    <section id="voice-model" class="voice-model-panel" data-phase="${model.phase}" aria-label="语音模型状态">${voiceModelContents(model)}</section>
     <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "可以开始读了，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
     ${micStatus === "recording" && micSession?.meter ? `<div class="mic-input" data-detected="false"><span>麦克风输入</span><span class="mic-level" aria-hidden="true"><i></i></span><small>等待声音</small></div>` : ""}
     ${button(label, action, "", "primary full mic-button" + className)}
     ${voiceFeedback(exercise.singleWord)}
-    <small class="privacy-tip">${speechResult?.heard ? "分数参考词句匹配和识别把握。" : "音频在本机识别。"}${isVoiceModelReady() ? "" : "首次录音会加载约 41 MB 的模型。"}</small>
+    <small class="privacy-tip">${speechResult?.heard ? "分数参考词句匹配和识别把握。" : "音频在本机识别。"}</small>
     ${inWeChat ? `<small class="wechat-voice-help">${weChatVoiceHelp}</small>` : ""}
   </div>`;
 }
@@ -512,6 +566,7 @@ function render() {
   main.innerHTML = ({ home, library, progress, plan, shop })[targetPage]();
   livingPet.attach(main.querySelector(".scene-center"), state.pet);
   if (roomReaction) livingPet.cheer();
+  if (targetPage === "home" && mode !== "phonics") resumeStoredVoiceModel();
   if (activePage !== targetPage) {
     activePage = targetPage;
     if (targetPage !== "home" || !jumpToPractice) window.scrollTo({ top: 0, behavior: "instant" });
@@ -950,6 +1005,7 @@ function onAction(event) {
     }
     case "record": record(); break;
     case "record-stop": micSession?.stop?.(); break;
+    case "prepare-voice": prepareVoiceModel(true).catch(() => {}); break;
     case "cancel-recording": cancelMic(); break;
   }
 }
@@ -978,6 +1034,7 @@ window.addEventListener("hashchange", () => {
 });
 window.addEventListener("pagehide", () => { if (micSession) cancelMic(); });
 window.addEventListener("focus", refreshDay);
+onVoiceModelStatus(updateVoiceModelPanel);
 save();
 render();
 refreshDay();

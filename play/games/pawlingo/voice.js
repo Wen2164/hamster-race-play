@@ -1,52 +1,7 @@
-import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=8a7876128f29";
-
-const modelUrl = new URL("./assets/voice/model.tar.gz", import.meta.url);
-let modelPromise;
-let libraryPromise;
-let modelReady = false;
+import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=3c5d3941bafc";
+import { prepareVoiceModel } from "./voice-model.js?v=3c5d3941bafc";
 
 export const canCaptureVoice = canCaptureMicrophone;
-
-export const isVoiceModelReady = () => modelReady;
-
-function loadVosk() {
-  libraryPromise ??= new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = new URL("./assets/voice/vosk.js", import.meta.url);
-    script.onload = () => resolve(window.Vosk);
-    script.onerror = () => {
-      libraryPromise = undefined;
-      script.remove();
-      reject(new Error("无法加载本机语音组件。"));
-    };
-    document.head.append(script);
-  });
-  return libraryPromise;
-}
-
-function prepareVoice() {
-  modelPromise ??= loadVosk().then(Vosk => new Promise((resolve, reject) => {
-    const model = new Vosk.Model(modelUrl.href, -1);
-    const timeout = setTimeout(() => fail("语音模型加载超时，请检查网络后再试。"), 90000);
-    function fail(message) {
-      clearTimeout(timeout);
-      model.terminate();
-      reject(new Error(message));
-    }
-    model.on("load", event => {
-      if (!event.result) return fail("无法打开本机语音模型。");
-      clearTimeout(timeout);
-      modelReady = true;
-      resolve(model);
-    });
-    model.on("error", () => fail("本机语音模型加载失败。"));
-  })).catch(error => {
-    modelPromise = undefined;
-    modelReady = false;
-    throw error;
-  });
-  return modelPromise;
-}
 
 export function prepareVoiceSamples(input) {
   const block = 320;
@@ -117,13 +72,13 @@ export async function beginCapture(onStop, signal, onLevel) {
     onStop((async () => {
       const samples = prepareVoiceSamples(await readPcm(await captured));
       if (!samples || signal.aborted) return { audible: false, recognition: null };
-      const readyModel = await (model ??= prepareVoice());
+      const readyModel = await (model ??= prepareVoiceModel(true));
       if (signal.aborted) return { audible: true, recognition: null };
       return { audible: true, recognition: await transcribe(readyModel, samples) };
     })());
   }, signal, onLevel);
   if (capture && !signal.aborted) {
-    model ??= prepareVoice();
+    model ??= prepareVoiceModel(true);
     model.catch(() => {});
   }
   return capture;

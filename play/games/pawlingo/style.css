@@ -218,6 +218,21 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
 .example-audio { display: flex; gap: 7px; }
 .text-button { background: #eaf0e5; border: 1px solid #e1e9dc; color: var(--forest-dark); border-radius: 8px; padding: 5px 8px; display: inline-flex; align-items: center; gap: 5px; font-weight: 900; font-size: 12px; }
 .voice-instruction { margin: 10px 0 8px; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.voice-model-panel { margin: 10px 0 8px; padding: 8px 9px; border: 1px solid #e3e9dd; border-radius: 10px; background: #f4f7f0; }
+.voice-model-panel[data-phase="error"] { border-color: #e8d8b6; background: #fbf1df; }
+.voice-model-row { display: flex; align-items: center; gap: 8px; }
+.voice-model-icon { display: grid; width: 23px; height: 23px; place-items: center; flex: none; border-radius: 7px; color: var(--forest-dark); background: #e5eee1; font-size: 12px; }
+.voice-model-copy { flex: 1; min-width: 0; }
+.voice-model-copy > strong, .voice-model-copy > small { display: block; }
+.voice-model-copy > strong { color: var(--forest-dark); font-size: 12px; }
+.voice-model-copy > small { margin-top: 1px; color: var(--muted); font-size: 11px; }
+.voice-model-percent { color: var(--forest-dark); font-size: 13px; flex: none; }
+.voice-prepare.secondary { min-height: 29px; padding: 4px 8px; font-size: 11px; }
+.voice-model-track { display: block; appearance: none; width: 100%; height: 7px; margin-top: 7px; border: 0; border-radius: 99px; overflow: hidden; accent-color: var(--forest); }
+.voice-model-track::-webkit-progress-bar { background: #dce5d8; border-radius: 99px; }
+.voice-model-track::-webkit-progress-value { background: var(--forest); border-radius: 99px; }
+.voice-model-track::-moz-progress-bar { background: var(--forest); border-radius: 99px; }
+.voice-model-track:indeterminate { appearance: auto; }
 .mic-input { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; padding: 6px 9px; border-radius: 8px; color: #59675c; background: #eef2e9; font-size: 11px; }
 .mic-input small { font-size: inherit; white-space: nowrap; }
 .mic-input[data-detected="true"] small { color: var(--forest-dark); }
