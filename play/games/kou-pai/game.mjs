@@ -1,4 +1,4 @@
-import { chart, displayBpm, trackDuration, trackFiles } from "./track.mjs?v=3";
+import { tracks } from "./track.mjs?v=5";
 import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=4";
 
 const $ = (id) => document.getElementById(id);
@@ -11,11 +11,10 @@ const controls = Object.fromEntries(
 const lanes = Object.fromEntries(Object.keys(controls).map((lane) => [lane, board.querySelector(".lane." + lane)]));
 const labels = { lip: "张合嘴", click: "弹舌" };
 const keyLanes = { KeyF: "lip", KeyJ: "click" };
-const bestKey = "best.twoSounds";
+const trackChoiceKey = "koupai.trackChoice";
 const soundProfileKey = "koupai.soundProfile.v4";
 const inWechat = /MicroMessenger/i.test(navigator.userAgent);
 const countIn = 3;
-const lookAhead = 1.75;
 const goodWindow = .155;
 const perfectWindow = .078;
 const missWindow = goodWindow + .17;
@@ -35,13 +34,21 @@ function saveNumber(key, value) {
   try { localStorage.setItem("koupai." + key, String(value)); } catch { /* optional storage */ }
 }
 
-let best = readNumber(bestKey, 0, 0, chart.length * 1000);
+const trackSelect = $("track-select");
+const trackBuffers = new Map();
+const bestKey = (track) => "best.track." + track.id;
+let currentTrack = tracks[0];
+try {
+  const remembered = localStorage.getItem(trackChoiceKey);
+  currentTrack = tracks.find((track) => track.id === remembered) || currentTrack;
+} catch { /* selecting a track does not require storage */ }
+let best = readNumber(bestKey(currentTrack), 0, 0, currentTrack.chart.length * 1000);
 let sensitivity = readNumber("sensitivity", 50, 0, 100);
 let offset = readNumber("offset", 0, -150, 150);
 let muted = Boolean(readNumber("muted", 0, 0, 1));
 let mode = "idle";
 let session = null;
-let audio, trackBufferPromise, trackGain, source;
+let audio, trackGain, source;
 let origin = 0;
 let elapsedAtPause = 0;
 let launch = 0;
@@ -61,22 +68,21 @@ function initAudio() {
   return audio;
 }
 
-function getTrack() {
-  trackBufferPromise ||= loadTrack().catch((error) => {
-    trackBufferPromise = null;
-    throw error;
-  });
-  return trackBufferPromise;
+function getTrack(track) {
+  if (!trackBuffers.has(track.id)) {
+    const buffer = loadTrack(track).catch((error) => {
+      trackBuffers.delete(track.id);
+      throw error;
+    });
+    trackBuffers.set(track.id, buffer);
+  }
+  return trackBuffers.get(track.id);
 }
 
-async function loadTrack() {
-  for (const file of trackFiles) {
-    try {
-      const response = await fetch(file);
-      if (response.ok) return await audio.decodeAudioData(await response.arrayBuffer());
-    } catch { /* try the next format */ }
-  }
-  throw new Error("配乐读取失败");
+async function loadTrack(track) {
+  const response = await fetch(track.file);
+  if (!response.ok) throw new Error("配乐读取失败");
+  return audio.decodeAudioData(await response.arrayBuffer());
 }
 
 function audibleClock(performanceTime = performance.now()) {
@@ -119,6 +125,7 @@ function setMode(next) {
   if (next === "loading") $("board-message").textContent = "载入中…";
   if (next === "paused") $("board-message").textContent = "已暂停";
   $("calibrate").disabled = ["running", "countdown", "loading"].includes(next);
+  trackSelect.disabled = ["loading", "countdown", "running", "paused"].includes(next);
 }
 
 function noteElement(lane) {
@@ -131,14 +138,14 @@ function noteElement(lane) {
   return note;
 }
 
-function showIdle() {
+function showIdle({ focusStart = true } = {}) {
   launch++;
   stopSource();
   cancelAnimationFrame(frame);
   session = null;
   setMode("idle");
   notesLayer.replaceChildren();
-  for (const [lane, top] of [["lip", 24], ["click", 37], ["lip", 61], ["click", 52]]) {
+  for (const [lane, top] of [["click", 22], ["click", 34], ["lip", 53], ["lip", 65]]) {
     const note = noteElement(lane);
     note.classList.add("sample");
     note.style.top = top + "%";
@@ -146,7 +153,12 @@ function showIdle() {
   }
   updateStats();
   updateProgress(0);
-  $("start").focus({ preventScroll: true });
+  if (focusStart) $("start").focus({ preventScroll: true });
+}
+
+function updateTrackDetails() {
+  trackSelect.value = currentTrack.id;
+  $("track-gap").textContent = "换动作约 " + currentTrack.switchGap.toFixed(1).replace(/\.0$/, "") + " 秒";
 }
 
 function updateStats() {
@@ -169,6 +181,7 @@ function say(message) {
 
 async function startGame() {
   if (["running", "countdown", "loading"].includes(mode)) return;
+  const track = currentTrack;
   const request = ++launch;
   notesLayer.replaceChildren();
   setMode("loading");
@@ -176,7 +189,7 @@ async function startGame() {
   try {
     const context = initAudio();
     await context.resume();
-    buffer = await getTrack();
+    buffer = await getTrack(track);
   } catch (error) {
     if (request !== launch) return;
     showIdle();
@@ -188,7 +201,8 @@ async function startGame() {
   }
   if (request !== launch) return;
   session = {
-    notes: chart.map((note) => ({ ...note, result: null, element: null })),
+    track,
+    notes: track.chart.map((note) => ({ ...note, result: null, element: null })),
     buffer, score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0
   };
   updateStats();
@@ -230,10 +244,10 @@ function finishGame() {
   updateProgress(1);
   if (session.score > best) {
     best = session.score;
-    saveNumber(bestKey, best);
+    saveNumber(bestKey(session.track), best);
     updateStats();
   }
-  const accuracy = Math.round(100 * session.score / (chart.length * 1000));
+  const accuracy = Math.round(100 * session.score / (session.notes.length * 1000));
   $("result-score").textContent = scoreText(session.score);
   $("result-details").textContent =
     "准确率 " + accuracy + "%　最高连击 " + session.maxCombo + "　漏拍 " + session.miss;
@@ -244,7 +258,9 @@ function finishGame() {
 function tick() {
   if (!["countdown", "running"].includes(mode)) return;
   const elapsed = audibleClock() - origin;
-  if (elapsed >= trackDuration) {
+  const duration = session.buffer.duration;
+  const { lookAhead } = session.track;
+  if (elapsed >= duration) {
     finishGame();
     return;
   }
@@ -255,7 +271,7 @@ function tick() {
     $("board-message").textContent = String(Math.min(countIn, Math.max(1, Math.ceil(-elapsed))));
   }
 
-  updateProgress(elapsed / trackDuration);
+  updateProgress(elapsed / duration);
   for (const note of session.notes) {
     if (note.result) continue;
     const remaining = note.time - elapsed;
@@ -486,6 +502,16 @@ function updateSettings() {
 
 $("start").addEventListener("click", startGame);
 $("restart").addEventListener("click", startGame);
+trackSelect.addEventListener("change", () => {
+  if (trackSelect.disabled) return;
+  const next = tracks.find((track) => track.id === trackSelect.value);
+  if (!next || next === currentTrack) return;
+  currentTrack = next;
+  best = readNumber(bestKey(next), 0, 0, next.chart.length * 1000);
+  try { localStorage.setItem(trackChoiceKey, next.id); } catch { /* optional storage */ }
+  updateTrackDetails();
+  showIdle({ focusStart: false });
+});
 $("practice").addEventListener("click", () => {
   notesLayer.replaceChildren();
   setMode("practice");
@@ -551,7 +577,7 @@ window.addEventListener("pagehide", () => {
   updateDeviceMessage("音频仅在本机处理");
 });
 
-$("track-bpm").textContent = displayBpm + " BPM";
-showIdle();
-$("start").blur();
+for (const track of tracks) trackSelect.add(new Option(track.title + " · " + track.bpm + " BPM", track.id));
+updateTrackDetails();
+showIdle({ focusStart: false });
 updateSettings();
