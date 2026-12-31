@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#110f1c">
+  <meta name="description" content="用张合嘴的「啵」和弹舌的「嗒」打拍的双轨音游。也可以触屏试玩。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="口拍 · 嘴巴打节拍">
+  <meta property="og:description" content="张合嘴发一声「啵」，弹舌发一声「嗒」。跟着音符打拍。">
+  <meta property="og:url" content="https://wen2164.github.io/hamster-race-play/play/games/kou-pai/">
+  <title>口拍 · 嘴巴打节拍</title>
+  <link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell topbar">
+      <a class="brand" href="./" aria-label="口拍首页"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>口拍</a>
+      <nav aria-label="游戏选项">
+        <a class="quiet-button center-link" href="https://wen2164.github.io/hamster-race-play/play/">游戏中心</a>
+        <button class="quiet-button" id="how-to" type="button"><span class="info-icon" aria-hidden="true">?</span>玩法</button>
+        <button class="quiet-button" id="sound-toggle" type="button" aria-pressed="false" aria-label="配乐开启"><span class="sound-icon" aria-hidden="true"><i></i><i></i><i></i></span><span id="sound-label">配乐开启</span></button>
+        <button class="quiet-button quick-mic" id="quick-mic" type="button" aria-pressed="false">麦克风</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>嘴巴打<span>节拍</span><b>。</b></h1>
+        <p>张合嘴发一声「啵」，弹舌发一声「嗒」。音符到线就打拍。</p>
+        <p id="input-notice" class="input-notice" role="status" hidden></p>
+      </div>
+      <div class="best"><span class="best-icon" aria-hidden="true">✦</span><div><span>本机最高分</span><strong id="best-score">000000</strong></div></div>
+    </div>
+
+    <div class="layout">
+      <section class="panel game-panel" aria-label="节奏游戏">
+        <div class="track-header">
+          <div class="track">
+            <div class="track-art" aria-hidden="true"><div></div></div>
+            <div><h2>霓虹脉冲</h2><p><span>入门谱面</span><i></i><span id="track-bpm">电子放克</span></p></div>
+          </div>
+          <div class="game-stats">
+            <div><span>得分</span><strong id="score">000000</strong></div>
+            <div><span>连击</span><strong id="combo">0<small>×</small></strong></div>
+          </div>
+        </div>
+        <div class="progress" role="progressbar" aria-label="关卡进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
+
+        <div id="board" class="board" data-mode="idle">
+          <div class="lane lip"><div class="lanename">张合嘴 <small>啵</small></div><div class="target"><span class="glyph lip-glyph"></span></div></div>
+          <div class="lane click"><div class="lanename">弹舌 <small>嗒</small></div><div class="target"><span class="glyph click-glyph"><i></i></span></div></div>
+          <div class="beat-lines" aria-hidden="true"></div>
+          <div class="hit-line" aria-hidden="true"></div>
+          <div class="side-chip" aria-hidden="true">判定线</div>
+          <div id="notes" aria-hidden="true"></div>
+          <div id="judgement" class="judgement" aria-hidden="true"></div>
+          <div id="cover" class="board-cover">
+            <div id="idle-actions" class="idle-actions">
+              <button id="start" class="primary-button start-button" type="button"><span class="triangle" aria-hidden="true"></span>开始游戏</button>
+              <button id="practice" class="quiet-button practice-button" type="button">自由练习 <span aria-hidden="true">↗</span></button>
+            </div>
+            <div id="board-message" class="board-message" hidden></div>
+            <div id="pause-actions" class="board-actions" hidden>
+              <button id="resume" class="primary-button" type="button">继续游戏</button><button id="quit" class="outline-button" type="button">返回</button>
+            </div>
+            <div id="results" class="results" hidden>
+              <h3>关卡结束</h3>
+              <strong id="result-score" class="result-score"></strong>
+              <div id="result-details" class="result-details"></div>
+              <div class="board-actions"><button id="restart" class="primary-button" type="button">再来一局</button><button id="results-back" class="outline-button" type="button">返回</button></div>
+            </div>
+          </div>
+          <button class="corner-button" id="pause" type="button" hidden>暂停 <kbd>Esc</kbd></button>
+          <button class="corner-button" id="exit-practice" type="button" hidden>退出练习 <kbd>Esc</kbd></button>
+        </div>
+
+        <div class="input-pad">
+          <button class="pad lip" type="button" data-input="lip" aria-label="张合嘴，快捷键 F"><span class="pad-icon"><span class="glyph lip-glyph"></span></span><span>张合嘴</span><kbd>F</kbd></button>
+          <button class="pad click" type="button" data-input="click" aria-label="弹舌，快捷键 J"><span class="pad-icon"><span class="glyph click-glyph"><i></i></span></span><span>弹舌</span><kbd>J</kbd></button>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="输入设备和练习提示">
+        <section class="panel device-panel" aria-labelledby="device-title">
+          <div class="panel-heading"><h2 id="device-title">麦克风</h2><span id="device-state" class="status"><i></i><span>未连接</span></span></div>
+          <div class="mic-monitor" id="mic-monitor">
+            <div class="mic-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <span id="mic-caption" class="mic-caption">声音输入</span>
+          </div>
+          <div class="meters">
+            <div class="meter-row lip"><span class="glyph lip-glyph"></span><span>张合嘴</span><div class="meter" aria-hidden="true"><i id="lip-meter"></i></div><span id="lip-state">待启用</span></div>
+            <div class="meter-row click"><span class="glyph click-glyph"><i></i></span><span>弹舌</span><div class="meter" aria-hidden="true"><i id="click-meter"></i></div><span id="click-state">待启用</span></div>
+          </div>
+          <button id="devices" class="outline-button device-button" type="button"><span class="power-icon" aria-hidden="true"></span><span id="device-button-label">启用麦克风</span></button>
+          <div id="device-actions" class="device-actions" hidden><button id="calibrate" class="quiet-button" type="button">校准声音</button><button id="adjust" class="quiet-button" type="button">灵敏度与延迟</button></div>
+          <p id="device-message" class="device-message" role="status">音频仅在本机处理</p>
+        </section>
+
+        <section class="panel tips-panel" aria-labelledby="tips-title">
+          <div class="tip-icon" aria-hidden="true"><i></i></div>
+          <div><h2 id="tips-title">怎么发声</h2><p>抿唇后快速张开，发出短促的「啵」。用舌尖弹上颚，发出清脆的「嗒」。戴耳机能减少配乐干扰。</p></div>
+        </section>
+      </aside>
+    </div>
+    <footer>键盘或屏幕按钮也能玩 <span aria-hidden="true">·</span> <kbd>F</kbd> <kbd>J</kbd></footer>
+    <div id="announcement" class="sr-only" role="status"></div>
+  </main>
+
+  <dialog id="guide">
+    <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+    <h2>怎么玩</h2>
+    <ol class="guide-list">
+      <li>启用麦克风。试着抿唇再张开，发出一声「啵」。再用舌尖弹上颚，发出一声「嗒」。</li>
+      <li>音符到判定线时发出对应的声音。两种声音容易串轨时，点「校准声音」各采集三次。</li>
+      <li>按 <kbd>F</kbd> <kbd>J</kbd> 或点屏幕按钮也能打拍。按 <kbd>Esc</kbd> 暂停。</li>
+    </ol>
+    <form method="dialog"><button class="primary-button">知道了</button></form>
+  </dialog>
+
+  <dialog id="calibration">
+    <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+    <h2>校准两种声音</h2>
+    <p id="calibration-copy" class="dialog-copy" aria-live="polite"></p>
+    <button id="capture-sound" class="primary-button" type="button">采集张合嘴</button>
+  </dialog>
+
+  <dialog id="settings">
+    <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+    <h2>灵敏度与延迟</h2>
+    <label class="slider-label" for="sensitivity">麦克风灵敏度 <output id="sensitivity-value">50</output></label>
+    <input id="sensitivity" type="range" min="0" max="100" value="50">
+    <p class="dialog-copy">发声没有反馈时调高，环境声也触发时调低。</p>
+    <label class="slider-label" for="offset">声音延迟补偿 <output id="offset-value">0 毫秒</output></label>
+    <input id="offset" type="range" min="-150" max="150" step="5" value="0">
+    <p class="dialog-copy">发声经常判得偏晚时调高，偏早时调低。</p>
+    <form method="dialog"><button class="primary-button">完成</button></form>
+  </dialog>
+  <script type="module" src="game.mjs?v=3"></script>
+</body>
+</html>
