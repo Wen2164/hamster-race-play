@@ -1,4 +1,4 @@
-import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=14ea540e4ddd";
+import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=8a7876128f29";
 
 const modelUrl = new URL("./assets/voice/model.tar.gz", import.meta.url);
 let modelPromise;

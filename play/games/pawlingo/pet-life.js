@@ -101,18 +101,20 @@ export function createPetLife(isBusy) {
     const direction = start > .12 ? -1 : 1;
     const goal = direction * distance;
     const steps = current.pet === "kangaroo" ? [3, 4, 4, 5] : [3, 4, 5, 4];
-    const startAt = performance.now();
+    let startAt;
     const stride = now => {
       if (current !== actor || !canMove() || pressed || isBusy()) {
         if (current === actor) returnToIdle(900);
         return;
       }
-      const progress = Math.min(1, (now - startAt) / duration);
+      startAt ??= now;
+      const elapsed = now - startAt;
+      const progress = Math.min(1, elapsed / duration);
       const eased = progress * progress * (3 - 2 * progress);
       current.position = start + (goal - start) * eased;
       locations.set(current.pet, current.position);
       current.center.style.setProperty("--pet-offset-x", `${current.position * current.travel}px`);
-      const beat = (now - startAt) / step;
+      const beat = elapsed / step;
       const frame = steps[Math.floor(beat) % steps.length];
       const bounce = current.pet === "kangaroo" ? (frame === 4 ? lift : frame === 5 ? 5 : 0) :
         Math.abs(Math.sin(Math.PI * beat / 2)) * lift;

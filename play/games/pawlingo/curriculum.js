@@ -1,5 +1,5 @@
-import { words as starterWords, units as starterUnits } from "./lessons.js?v=14ea540e4ddd";
-import { expandedWords } from "./expanded-words.js?v=14ea540e4ddd";
+import { words as starterWords, units as starterUnits } from "./lessons.js?v=8a7876128f29";
+import { expandedWords } from "./expanded-words.js?v=8a7876128f29";
 
 export const stages = [
   { id: "primary", name: "小学", description: "常见词和简单句" },

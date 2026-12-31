@@ -1,8 +1,8 @@
-import { pets } from "./lessons.js?v=14ea540e4ddd";
-import { stages, units, words } from "./curriculum.js?v=14ea540e4ddd";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=14ea540e4ddd";
-import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=14ea540e4ddd";
-import { createPetLife, petMotionImage } from "./pet-life.js?v=14ea540e4ddd";
+import { pets } from "./lessons.js?v=8a7876128f29";
+import { stages, units, words } from "./curriculum.js?v=8a7876128f29";
+import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=8a7876128f29";
+import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=8a7876128f29";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=8a7876128f29";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
