@@ -228,6 +228,8 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
 .voice-model-copy > small { margin-top: 1px; color: var(--muted); font-size: 11px; }
 .voice-model-percent { color: var(--forest-dark); font-size: 13px; flex: none; }
 .voice-prepare.secondary { min-height: 29px; padding: 4px 8px; font-size: 11px; }
+.voice-model-import { margin: 4px 0 -4px 31px; }
+.voice-model-import button { min-height: 36px; padding: 4px 0; color: var(--forest-dark); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .voice-model-track { display: block; appearance: none; width: 100%; height: 7px; margin-top: 7px; border: 0; border-radius: 99px; overflow: hidden; accent-color: var(--forest); }
 .voice-model-track::-webkit-progress-bar { background: #dce5d8; border-radius: 99px; }
 .voice-model-track::-webkit-progress-value { background: var(--forest); border-radius: 99px; }

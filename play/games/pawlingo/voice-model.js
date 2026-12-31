@@ -1,7 +1,7 @@
-const modelUrl = new URL("./assets/voice/model.tar.gz", import.meta.url);
+import { archiveBytes, fetchVoiceArchive, forgetVoiceArchive, modelUrl, readVoiceArchive, saveVoiceArchive, verifyVoiceArchive } from "./voice-archive.js?v=c09c10b25cf9";
+
 const engineUrl = new URL("./assets/voice/vosk.js", import.meta.url);
 engineUrl.search = new URL(import.meta.url).search;
-const archiveBytes = 41184862;
 const listeners = new Set();
 let status = { phase: "idle", loaded: 0, total: archiveBytes, saved: false, cached: false, message: "" };
 let modelPromise;
@@ -10,6 +10,7 @@ let cacheProbe;
 let askedForRetention = false;
 
 export const voiceModelStatus = () => status;
+export const inWeChat = /MicroMessenger/i.test(globalThis.navigator?.userAgent ?? "");
 
 export function onVoiceModelStatus(listener) {
   listeners.add(listener);
@@ -41,9 +42,9 @@ function loadVosk() {
   return libraryPromise;
 }
 
-function initializeModel(Vosk) {
+function initializeModel(Vosk, options = {}) {
   return new Promise((resolve, reject) => {
-    const model = new Vosk.Model(modelUrl.href, -1);
+    const model = new Vosk.Model(modelUrl.href, -1, options);
     let timer;
     let finished = false;
     function watchInactivity() {
@@ -63,9 +64,9 @@ function initializeModel(Vosk) {
       if (event.phase === "downloading") {
         publish({ phase: event.phase, loaded: event.loaded, total: event.total || archiveBytes });
       } else if (event.phase === "complete") {
-        publish({ saved: event.saved, cached: event.cached });
+        if (!options.archive) publish({ saved: event.saved, cached: event.cached });
       } else {
-        publish({ phase: event.phase, cached: Boolean(event.cached) });
+        publish({ phase: event.phase, cached: Boolean(options.fromCache || event.cached) });
       }
     });
     model.on("load", event => {
@@ -76,7 +77,6 @@ function initializeModel(Vosk) {
       }
       finished = true;
       clearTimeout(timer);
-      publish({ phase: "ready" });
       resolve(model);
     });
     model.on("error", () => {
@@ -104,8 +104,45 @@ function keepVoiceStorage() {
   }
 }
 
-function initializeWithLock() {
-  const run = () => loadVosk().then(initializeModel);
+async function loadArchive(Vosk, archive, fromCache) {
+  const model = await initializeModel(Vosk, { archive, fromCache });
+  if (fromCache) {
+    publish({ saved: true });
+  } else {
+    publish({ phase: "saving" });
+    publish({ saved: await saveVoiceArchive(archive) });
+  }
+  return model;
+}
+
+async function initializeWeChatModel(Vosk, allowDownload, file) {
+  if (file) {
+    publish({ phase: "importing" });
+    await verifyVoiceArchive(file);
+    return loadArchive(Vosk, file, false);
+  }
+  const archive = await readVoiceArchive();
+  if (archive) {
+    try {
+      return await loadArchive(Vosk, archive, true);
+    } catch {
+      await forgetVoiceArchive();
+    }
+  }
+  if (await hasStoredModel()) {
+    try {
+      return await initializeModel(Vosk, { cachedOnly: true });
+    } catch {
+      // A WebView can see the legacy marker but be unable to load its worker storage.
+    }
+  }
+  if (!allowDownload) throw new Error("微信里的模型读取失败。请重试，或选择模型文件。");
+  publish({ phase: "downloading", loaded: 0, total: archiveBytes, cached: false });
+  const downloaded = await fetchVoiceArchive((loaded, total) => publish({ loaded, total }));
+  return loadArchive(Vosk, downloaded, false);
+}
+
+function initializeWithLock(run) {
   if (!navigator.locks?.request) return run();
   let entered = false;
   return navigator.locks.request("pawlingo:voice:" + modelUrl.pathname, () => {
@@ -117,11 +154,18 @@ function initializeWithLock() {
   });
 }
 
-export function prepareVoiceModel(userInitiated = false) {
+export function prepareVoiceModel(userInitiated = false, file) {
   if (userInitiated) keepVoiceStorage();
   if (modelPromise) return modelPromise;
   publish({ phase: "checking", loaded: 0, total: archiveBytes, saved: false, cached: false, message: "" });
-  modelPromise = Promise.resolve().then(initializeWithLock).catch(error => {
+  const initialize = async () => {
+    const Vosk = await loadVosk();
+    return inWeChat ? initializeWeChatModel(Vosk, userInitiated, file) : initializeModel(Vosk);
+  };
+  modelPromise = Promise.resolve().then(() => initializeWithLock(initialize)).then(model => {
+    publish({ phase: "ready" });
+    return model;
+  }).catch(error => {
     modelPromise = undefined;
     publish({ phase: "error", message: error.message || "语音模型暂时不可用，可以重试。" });
     throw error;
@@ -132,7 +176,6 @@ export function prepareVoiceModel(userInitiated = false) {
 // Match the cache key used by the pinned Vosk 0.0.8 worker.
 function hasStoredModel() {
   return new Promise(resolve => {
-    if (!globalThis.indexedDB) return resolve(false);
     let request;
     try {
       request = indexedDB.open("/vosk");
@@ -175,7 +218,7 @@ function hasStoredModel() {
 
 export function resumeStoredVoiceModel() {
   if (status.phase !== "idle" || cacheProbe) return;
-  cacheProbe = hasStoredModel().then(found => {
-    if (found && status.phase === "idle") return prepareVoiceModel();
+  cacheProbe = Promise.all([hasStoredModel(), inWeChat ? readVoiceArchive() : undefined]).then(([legacy, archive]) => {
+    if ((legacy || archive) && status.phase === "idle") return prepareVoiceModel();
   }).catch(() => {});
 }

@@ -1,9 +1,9 @@
-import { pets } from "./lessons.js?v=3c5d3941bafc";
-import { stages, units, words } from "./curriculum.js?v=3c5d3941bafc";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=3c5d3941bafc";
-import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=3c5d3941bafc";
-import { onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=3c5d3941bafc";
-import { createPetLife, petMotionImage } from "./pet-life.js?v=3c5d3941bafc";
+import { pets } from "./lessons.js?v=c09c10b25cf9";
+import { stages, units, words } from "./curriculum.js?v=c09c10b25cf9";
+import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=c09c10b25cf9";
+import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=c09c10b25cf9";
+import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=c09c10b25cf9";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=c09c10b25cf9";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -11,7 +11,6 @@ const renameDialog = document.querySelector("#rename-dialog");
 const storageKey = "pawlingo.v1";
 const libraryPageSize = 24;
 const wordById = new Map(words.map(word => [word.id, word]));
-const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
 const weChatVoiceHelp = "微信里若无法录音，点右上角「···」，选择「在浏览器打开」。";
 const careActions = {
   feed: { icon: "bowl", label: "喂食", stat: "food", gain: 20, cost: 3, message: "吧唧吧唧，真好吃！", effect: "cookie" },
@@ -288,7 +287,8 @@ function voiceModelContents(model) {
     idle: "语音模型",
     checking: "正在检查本地模型",
     downloading: "正在下载语音模型",
-    unpacking: "下载完成，正在解压",
+    importing: "正在核对模型文件",
+    unpacking: "正在解压模型",
     initializing: model.cached ? "正在启动本地模型" : "正在初始化识别",
     saving: "正在保存到本机",
     ready: "语音模型已就绪",
@@ -297,8 +297,9 @@ function voiceModelContents(model) {
   const canStart = model.phase === "idle" || model.phase === "error";
   const isLoading = !canStart && model.phase !== "ready";
   const downloading = model.phase === "downloading";
-  const detail = model.phase === "idle" ? "首次约 41 MB，保存后可在此浏览器复用。" :
-    model.phase === "ready" ? (model.saved ? (model.cached ? "已从本地缓存读取" : "已保存到此浏览器") : "此浏览器未能保存模型，仅本次可用") :
+  const storageLocation = inWeChat ? "微信" : "此浏览器";
+  const detail = model.phase === "idle" ? `首次约 41 MB，保存后可在${storageLocation}复用。` :
+    model.phase === "ready" ? (model.saved ? (model.cached ? `已从${inWeChat ? "微信本地" : "本地"}缓存读取` : `已保存到${storageLocation}`) : `${storageLocation}未能保存模型，仅本次可用`) :
     model.phase === "error" ? model.message : "";
   return `<div class="voice-model-row">
     <span class="voice-model-icon">${icon(model.phase === "ready" ? "check" : "mic")}</span>
@@ -309,6 +310,10 @@ function voiceModelContents(model) {
     ${downloading ? `<b class="voice-model-percent">${modelDownloadPercent(model)}%</b>` : ""}
     ${canStart ? button(model.phase === "error" ? "重试" : "提前加载", "prepare-voice", "", "secondary voice-prepare") : ""}
   </div>
+  ${canStart && inWeChat ? `<div class="voice-model-import">
+    ${button("读取已下载模型", "choose-voice-file", "", "bare")}
+    <input id="voice-model-file" type="file" hidden>
+  </div>` : ""}
   ${isLoading ? `<progress class="voice-model-track" aria-label="${downloading ? "语音模型下载进度" : labels[model.phase]}" max="100"${downloading ? ` value="${modelDownloadPercent(model)}"` : ""}></progress>` : ""}`;
 }
 
@@ -1006,6 +1011,7 @@ function onAction(event) {
     case "record": record(); break;
     case "record-stop": micSession?.stop?.(); break;
     case "prepare-voice": prepareVoiceModel(true).catch(() => {}); break;
+    case "choose-voice-file": main.querySelector("#voice-model-file")?.click(); break;
     case "cancel-recording": cancelMic(); break;
   }
 }
@@ -1020,6 +1026,11 @@ function updateLibrarySearch(event) {
 }
 
 document.addEventListener("click", onAction);
+document.addEventListener("change", event => {
+  if (event.target.id !== "voice-model-file") return;
+  const [file] = event.target.files;
+  if (file) prepareVoiceModel(true, file).catch(() => {});
+});
 document.addEventListener("input", updateLibrarySearch);
 document.addEventListener("compositionend", updateLibrarySearch);
 document.addEventListener("pointerdown", startPetStroke, { passive: true });
