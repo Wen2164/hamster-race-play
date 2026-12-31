@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#112b27">
+  <meta name="description" content="按语文三年级上册八个单元练习汉字拼音的点球小游戏。">
+  <title>拼音点球王</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="units.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <nav class="topbar" aria-label="页面导航">
+      <a class="back" href="../../index.html">← 返回小游戏大厅</a>
+      <span class="edition">拼音训练 · 点球挑战</span>
+    </nav>
+
+    <header class="hero">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-dot"></span> 识字 × 足球</p>
+        <h1>拼音<span>点球王</span><span class="title-ball" aria-hidden="true">⚽</span></h1>
+        <p class="intro">看准汉字，瞄准正确拼音。每次选择就是一次射门！</p>
+      </div>
+      <div class="hero-stamp" aria-hidden="true"><span>PINYIN</span><strong>10</strong><span>KICKS</span></div>
+    </header>
+
+    <section class="scoreboard" aria-label="比赛数据">
+      <div class="score-item"><span>当前点球</span><strong id="round-count">— / 10</strong></div>
+      <div class="score-item"><span>进球</span><strong id="goals-count">0</strong></div>
+      <div class="score-item"><span>连续命中</span><strong id="streak-count">0</strong></div>
+      <div class="score-item score-progress"><span>比赛进度</span><div id="progress-dots" class="progress-dots" aria-label="尚未开始"></div></div>
+    </section>
+
+    <div class="game-layout">
+      <section class="stadium" aria-label="点球球场">
+        <div class="stadium-heading"><span class="stadium-label">● 拼音点球赛</span><span id="field-status">等待开球</span></div>
+        <div id="field" class="field">
+          <div class="crowd" aria-hidden="true"></div>
+          <div class="field-glow" aria-hidden="true"></div>
+          <div class="goal" aria-label="三个射门方向">
+            <div class="goal-net" aria-hidden="true"></div>
+            <div id="choices" class="choices" role="group" aria-label="选择正确拼音射门"></div>
+            <div id="keeper" class="keeper" data-pose="ready" aria-hidden="true">
+              <img class="pose-ready" src="lloris-ready.png" alt="">
+              <img class="pose-crouch" src="lloris-crouch.png" alt="">
+              <img class="pose-push" src="lloris-push.png" alt="">
+              <img class="pose-dive" src="lloris-dive.png" alt="">
+              <img class="pose-catch" src="lloris-catch.png" alt="">
+              <span id="catch-point" class="catch-point"></span>
+            </div>
+          </div>
+          <div class="penalty-arc" aria-hidden="true"></div>
+          <div id="shooter" class="shooter" data-pose="stand" aria-hidden="true">
+            <img class="pose-stand" src="yellow-stand.png" alt="">
+            <img class="pose-lean" src="yellow-lean.png" alt="">
+            <img class="pose-pass-left" src="yellow-pass-left.png" alt="">
+            <img class="pose-pass-right" src="yellow-pass-right.png" alt="">
+            <img class="pose-step" src="yellow-step.png" alt="">
+            <img class="pose-run-left" src="yellow-run-left.png" alt="">
+            <img class="pose-run-right" src="yellow-run-right.png" alt="">
+            <img class="pose-plant" src="yellow-plant.png" alt="">
+            <img class="pose-contact" src="yellow-contact.png" alt="">
+            <img class="pose-kick" src="yellow-kick.png" alt="">
+            <img class="pose-settle" src="yellow-settle.png" alt="">
+          </div>
+          <div class="penalty-spot" aria-hidden="true"></div>
+          <div id="ball" class="ball" aria-hidden="true">
+            <svg viewBox="0 0 48 48" focusable="false" aria-hidden="true">
+              <defs><clipPath id="ball-surface"><circle cx="24" cy="24" r="21"/></clipPath></defs>
+              <circle cx="24" cy="24" r="21" fill="#fffdf7"/>
+              <g clip-path="url(#ball-surface)">
+                <path d="M2 4C13 3 21 8 25 16c-6 5-9 11-11 17C6 29 1 20 2 4Z" fill="#e5474b"/>
+                <path d="M35 1c9 5 14 14 13 25-8-3-15-2-22 2-1-10 2-20 9-27Z" fill="#2776bd"/>
+                <path d="M8 38c7-7 14-10 20-11 7 5 12 12 15 22H13Z" fill="#2fa65a"/>
+                <path d="M7 31c9-5 12-13 18-16 3 7 9 11 18 12" fill="none" stroke="#fffdf7" stroke-width="4" stroke-linecap="round"/>
+                <path d="M5 8c9-2 16 3 20 9M37 4c-8 8-11 15-11 23M12 42c7-7 15-10 23-9" fill="none" stroke="#d9ac52" stroke-width="1.5" stroke-linecap="round"/>
+              </g>
+              <circle cx="24" cy="24" r="21" fill="none" stroke="#224339" stroke-width="2.5"/>
+            </svg>
+          </div>
+          <div id="field-callout" class="field-callout" hidden></div>
+        </div>
+        <div class="stadium-footer"><span>中国左脚前锋 · Yellow 20</span><span>法国队门将 · 洛里</span></div>
+      </section>
+
+      <aside class="control-panel" aria-label="比赛操作">
+        <section id="intro-panel" class="panel-card">
+          <p class="panel-kicker">语文 · 三年级上册</p>
+          <h2 id="unit-heading" tabindex="-1">选择单元</h2>
+          <p class="panel-copy">每场最多 10 球。选中正确拼音就能进球，踢完本单元的所有题目即可完成关卡。</p>
+          <div id="unit-list" class="unit-list" role="group" aria-labelledby="unit-heading"></div>
+        </section>
+
+        <section id="question-panel" class="panel-card" hidden>
+          <div class="question-top"><span id="question-unit" class="panel-kicker"></span><span id="unit-progress" class="question-tag"></span></div>
+          <p class="question-instruction">这个字读什么？</p>
+          <h2 id="hanzi" class="hanzi" tabindex="-1"></h2>
+          <p id="word-context" class="word-context"></p>
+          <div id="feedback" class="feedback" role="status" aria-live="polite">看准再射！</div>
+          <button id="next-button" class="primary-button" type="button" hidden>下一球 <span aria-hidden="true">→</span></button>
+          <div class="question-footer"><p>键盘快捷键 1 / 2 / 3</p><button id="leave-button" class="text-button" type="button">选择单元</button></div>
+        </section>
+
+        <section id="end-panel" class="panel-card" hidden>
+          <p id="result-unit" class="panel-kicker"></p>
+          <h2 id="result-title">比赛结束！</h2>
+          <p id="result-score" class="result-score"></p>
+          <p id="result-message" class="panel-copy"></p>
+          <div class="result-actions">
+            <button id="continue-button" class="primary-button" type="button">继续本单元</button>
+            <button id="select-unit-button" class="text-button" type="button">选择单元</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="page-footer">拼音点球王 <span>·</span> 边玩边认字</footer>
+  </main>
+</body>
+</html>
