@@ -1,11 +1,11 @@
+import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=0971d5db69f6";
+
 const modelUrl = new URL("./assets/voice/model.tar.gz", import.meta.url);
 let modelPromise;
 let libraryPromise;
 let modelReady = false;
 
-export function canCaptureVoice() {
-  return window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.OfflineAudioContext);
-}
+export const canCaptureVoice = canCaptureMicrophone;
 
 export const isVoiceModelReady = () => modelReady;
 
@@ -48,20 +48,42 @@ function prepareVoice() {
   return modelPromise;
 }
 
-function transcribe(model, audio) {
-  const samples = audio.getChannelData(0);
+export function prepareVoiceSamples(input) {
+  const block = 320;
+  let first = -1;
+  let last = -1;
+  let audibleBlocks = 0;
   let peak = 0;
-  let energy = 0;
-  for (const sample of samples) {
-    peak = Math.max(peak, Math.abs(sample));
-    energy += sample * sample;
+  let strongest = 0;
+  for (let start = 0; start < input.length; start += block) {
+    const end = Math.min(start + block, input.length);
+    let energy = 0;
+    for (let i = start; i < end; i++) {
+      const sample = input[i];
+      energy += sample * sample;
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    const level = Math.sqrt(energy / (end - start));
+    strongest = Math.max(strongest, level);
+    if (level < .00075) continue;
+    if (first < 0) first = start;
+    last = end;
+    audibleBlocks++;
   }
-  if (audio.duration < 0.32 || peak < 0.012 || Math.sqrt(energy / samples.length) < 0.0015) {
-    return Promise.resolve(null);
-  }
+  if (audibleBlocks < 3 || peak < .002) return null;
 
+  // Keep context around quiet consonants and pad the end for very short words.
+  const start = Math.max(0, first - 2400);
+  const end = Math.min(input.length, last + 3200);
+  const gain = Math.max(1, Math.min(16, .75 / peak, .12 / strongest));
+  const output = new Float32Array(end - start + 5760);
+  for (let i = start; i < end; i++) output[1280 + i - start] = input[i] * gain;
+  return output;
+}
+
+function transcribe(model, samples) {
   return new Promise((resolve, reject) => {
-    const recognizer = new model.KaldiRecognizer(audio.sampleRate);
+    const recognizer = new model.KaldiRecognizer(16000);
     const segments = [];
     const words = [];
     let replies = 0;
@@ -84,61 +106,27 @@ function transcribe(model, audio) {
     recognizer.on("result", onReply);
     recognizer.on("partialresult", onReply);
     recognizer.setWords(true);
-    recognizer.acceptWaveformFloat(samples, audio.sampleRate);
+    recognizer.acceptWaveformFloat(samples, 16000);
     recognizer.retrieveFinalResult();
   });
 }
 
-export async function beginCapture(onStop, signal) {
-  if (!canCaptureVoice()) throw new Error("当前浏览器无法录音。");
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  });
-  const closeMic = () => stream.getTracks().forEach(track => track.stop());
-  if (signal.aborted) {
-    closeMic();
-    return;
-  }
-  try {
-    const recorder = new MediaRecorder(stream);
-    const model = prepareVoice();
+export async function beginCapture(onStop, signal, onLevel) {
+  let model;
+  const capture = await captureMicrophone(captured => {
+    onStop((async () => {
+      const samples = prepareVoiceSamples(await readPcm(await captured));
+      if (!samples || signal.aborted) return { audible: false, recognition: null };
+      const readyModel = await (model ??= prepareVoice());
+      if (signal.aborted) return { audible: true, recognition: null };
+      return { audible: true, recognition: await transcribe(readyModel, samples) };
+    })());
+  }, signal, onLevel);
+  if (capture && !signal.aborted) {
+    model ??= prepareVoice();
     model.catch(() => {});
-    const parts = [];
-    const stop = () => {
-      if (recorder.state === "recording") recorder.stop();
-      closeMic();
-    };
-    const cancel = () => {
-      clearTimeout(limit);
-      stop();
-    };
-    recorder.ondataavailable = event => {
-      if (event.data.size) parts.push(event.data);
-    };
-    recorder.onstop = () => {
-      clearTimeout(limit);
-      closeMic();
-      signal.removeEventListener("abort", cancel);
-      if (signal.aborted) return;
-      onStop((async () => {
-        if (!parts.length) return null;
-        const decoder = new OfflineAudioContext(1, 1, 16000);
-        const buffer = await new Blob(parts, { type: recorder.mimeType }).arrayBuffer();
-        const audio = await decoder.decodeAudioData(buffer);
-        const readyModel = await model;
-        if (signal.aborted) return null;
-        return transcribe(readyModel, audio);
-      })());
-    };
-    recorder.onerror = () => stop();
-    recorder.start();
-    const limit = setTimeout(stop, 20000);
-    signal.addEventListener("abort", cancel, { once: true });
-    return stop;
-  } catch (error) {
-    closeMic();
-    throw error;
   }
+  return capture;
 }
 
 const numberWords = { "1": "one", "2": "two", "3": "three" };

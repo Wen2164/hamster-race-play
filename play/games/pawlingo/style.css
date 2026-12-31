@@ -218,6 +218,11 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
 .example-audio { display: flex; gap: 7px; }
 .text-button { background: #eaf0e5; border: 1px solid #e1e9dc; color: var(--forest-dark); border-radius: 8px; padding: 5px 8px; display: inline-flex; align-items: center; gap: 5px; font-weight: 900; font-size: 12px; }
 .voice-instruction { margin: 10px 0 8px; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.mic-input { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; padding: 6px 9px; border-radius: 8px; color: #59675c; background: #eef2e9; font-size: 11px; }
+.mic-input small { font-size: inherit; white-space: nowrap; }
+.mic-input[data-detected="true"] small { color: var(--forest-dark); }
+.mic-level { height: 5px; min-width: 20px; flex: 1; overflow: hidden; border-radius: 99px; background: #dce5d9; }
+.mic-level i { display: block; height: 100%; width: var(--mic-level, 0%); border-radius: inherit; background: #539265; transition: width .09s linear; }
 .mic-button.listening { background: #97603b; border-color: #875232; box-shadow: 0 3px 0 #704126; }
 .privacy-tip { display: block; margin-top: 8px; text-align: center; color: var(--muted); font-size: 11px; }
 .wechat-voice-help { display: block; margin-top: 7px; padding: 6px 8px; border-radius: 8px; background: #f4efe4; color: #665641; font-size: 11px; }

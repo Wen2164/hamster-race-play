@@ -1,7 +1,7 @@
-import { pets } from "./lessons.js?v=b5795aa2abdf";
-import { stages, units, words } from "./curriculum.js?v=b5795aa2abdf";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=b5795aa2abdf";
-import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=b5795aa2abdf";
+import { pets } from "./lessons.js?v=0971d5db69f6";
+import { stages, units, words } from "./curriculum.js?v=0971d5db69f6";
+import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=0971d5db69f6";
+import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=0971d5db69f6";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -275,7 +275,7 @@ function voicePanel(word) {
   const [english, chinese] = word.examples[exampleIndex];
   const controls = {
     idle: [icon("mic") + " 开始跟读", "record", ""],
-    requesting: [icon("clock") + " 等待麦克风权限…", "cancel-recording", " listening"],
+    requesting: [icon("clock") + " 正在开启麦克风…", "cancel-recording", " listening"],
     recording: [icon("stop") + " 读完了，开始评分", "record-stop", " listening"],
     checking: [icon("clock") + (isVoiceModelReady() ? " 正在评分…" : " 正在加载识别模型并评分…"), "cancel-recording", " listening"],
   };
@@ -294,7 +294,8 @@ function voicePanel(word) {
       </div>
       ${word.sources ? `<details class="example-credit"><summary>例句出处</summary><a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][0][0]}" target="_blank" rel="noopener noreferrer">原句 · ${escapeText(word.sources[exampleIndex][0][1])}</a> · <a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][1][0]}" target="_blank" rel="noopener noreferrer">译文 · ${escapeText(word.sources[exampleIndex][1][1])}</a></details>` : ""}
     </div>`}
-    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "正在录音，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
+    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "可以开始读了，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
+    ${micStatus === "recording" && micSession?.meter ? `<div class="mic-input" data-detected="false"><span>麦克风输入</span><span class="mic-level" aria-hidden="true"><i></i></span><small>等待声音</small></div>` : ""}
     ${button(label, action, "", "primary full mic-button" + className)}
     ${voiceFeedback(exercise.singleWord)}
     <small class="privacy-tip">${speechResult?.heard ? "分数参考词句匹配和识别把握。" : "音频在本机识别。"}${isVoiceModelReady() ? "" : "首次录音会加载约 41 MB 的模型。"}</small>
@@ -689,6 +690,17 @@ function microphoneMessage(error) {
   return error.message || "跟读暂时无法核对，请再试一次。";
 }
 
+function showMicLevel(session, level) {
+  if (micSession !== session || micStatus !== "recording") return;
+  const indicator = main.querySelector(".mic-input");
+  if (!indicator) return;
+  indicator.style.setProperty("--mic-level", `${Math.round(Math.min(1, Math.sqrt(level * 15)) * 100)}%`);
+  if (level >= .00075 && indicator.dataset.detected === "false") {
+    indicator.dataset.detected = "true";
+    indicator.querySelector("small").textContent = "收到了声音";
+  }
+}
+
 async function record() {
   stopPlayback();
   const exercise = voiceExercise(currentWord());
@@ -709,10 +721,12 @@ async function record() {
     micStatus = "checking";
     render();
     try {
-      const recognition = await transcription;
+      const { audible, recognition } = await transcription;
       if (controller.signal.aborted) return;
       speechResult = gradeReading(exercise.text, recognition, exercise.singleWord) ?? {
-        message: exercise.singleWord ? "没有听清。靠近麦克风，读出单词后再点评分。" : "没有听清。靠近麦克风，读完整句后再点评分。",
+        message: audible
+          ? (exercise.singleWord ? "录到了声音，但没识别出英文。请再听一遍示范，只读这个单词。" : "录到了声音，但没识别出英文。请靠近麦克风，再读一遍完整例句。")
+          : "没有收到足够的麦克风输入。请检查麦克风或蓝牙耳机，再录一次。",
       };
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -727,8 +741,9 @@ async function record() {
     render();
   };
   try {
-    session.stop = await beginCapture(onStop, controller.signal);
-    if (controller.signal.aborted || micStatus !== "requesting") return;
+    const capture = await beginCapture(onStop, controller.signal, level => showMicLevel(session, level));
+    if (!capture || controller.signal.aborted || micStatus !== "requesting") return;
+    Object.assign(session, capture);
     micStatus = "recording";
     render();
     main.querySelector('[data-action="record-stop"]')?.focus({ preventScroll: true });
@@ -951,7 +966,7 @@ window.addEventListener("hashchange", () => {
   stopPlayback();
   render();
 });
-window.addEventListener("pagehide", () => micSession?.controller.abort());
+window.addEventListener("pagehide", () => { if (micSession) cancelMic(); });
 window.addEventListener("focus", refreshDay);
 save();
 render();
