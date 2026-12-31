@@ -1,7 +1,8 @@
-import { pets } from "./lessons.js?v=0971d5db69f6";
-import { stages, units, words } from "./curriculum.js?v=0971d5db69f6";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=0971d5db69f6";
-import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=0971d5db69f6";
+import { pets } from "./lessons.js?v=14ea540e4ddd";
+import { stages, units, words } from "./curriculum.js?v=14ea540e4ddd";
+import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=14ea540e4ddd";
+import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=14ea540e4ddd";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=14ea540e4ddd";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -109,6 +110,7 @@ let dayTimer;
 let petStroke;
 let skipPetClick = false;
 let petMotion;
+const livingPet = createPetLife(() => micStatus !== "idle" || Boolean(roomReaction));
 
 const currentPet = () => pets.find(pet => pet.id === state.pet);
 const currentWord = () => wordById.get(state.word);
@@ -187,8 +189,11 @@ function roomCard(pet) {
         <div class="pet-bubble ${roomReaction ? "reacting" : ""}" aria-live="polite">${roomReaction?.text ?? pet.message}</div>
         <button class="pet-touch ${roomReaction && !roomReaction.point ? "bouncing" : ""}" data-action="pet-touch" data-pet="${pet.id}" aria-label="摸摸${petLabel(pet)}" title="轻点或左右滑动抚摸">
           <span class="pet-large">
-            ${petArt(pet)}
-            ${shopItems.filter(item => item.kind === "wear" && equipped(item, pet)).map(item => itemArt(item, `outfit outfit-${item.slot}`)).join("")}
+            <span class="pet-body">
+              ${petArt(pet, "pet-still")}
+              <span class="pet-art pet-poses" style="--col:0;--row:0" aria-hidden="true"><img src="${petMotionImage(pet.id)}" alt="" draggable="false"></span>
+              ${shopItems.filter(item => item.kind === "wear" && equipped(item, pet)).map(item => itemArt(item, `outfit outfit-${item.slot}`)).join("")}
+            </span>
           </span>
         </button>
         ${roomReaction ? roomEffect(roomReaction) : ""}
@@ -505,6 +510,8 @@ function render() {
   document.querySelector("#balance").textContent = state.biscuits;
   document.querySelector("#points").textContent = state.points;
   main.innerHTML = ({ home, library, progress, plan, shop })[targetPage]();
+  livingPet.attach(main.querySelector(".scene-center"), state.pet);
+  if (roomReaction) livingPet.cheer();
   if (activePage !== targetPage) {
     activePage = targetPage;
     if (targetPage !== "home" || !jumpToPractice) window.scrollTo({ top: 0, behavior: "instant" });
@@ -542,6 +549,7 @@ function react(text, effect, point) {
     button.classList.remove("bouncing");
     center.querySelector(".room-effect")?.remove();
     center.insertAdjacentHTML("beforeend", roomEffect(roomReaction));
+    livingPet.cheer();
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       petMotion = button.querySelector(".pet-large").animate([
         { transform: "none" },
@@ -580,6 +588,7 @@ function startPetStroke(event) {
   skipPetClick = false;
   const button = event.target.closest('[data-action="pet-touch"]');
   if (!button) return;
+  livingPet.hold();
   petStroke = { id: event.pointerId, button, x: event.clientX, y: event.clientY, last: -Infinity, stroked: false };
 }
 
@@ -600,6 +609,7 @@ function endPetStroke(event) {
   if (petStroke?.id !== event.pointerId) return;
   skipPetClick = event.type === "pointerup" && petStroke.stroked;
   petStroke = undefined;
+  livingPet.release();
 }
 
 function reward(kind) {
