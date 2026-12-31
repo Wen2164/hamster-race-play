@@ -1,4 +1,5 @@
-import { words as starterWords, units as starterUnits } from "./lessons.js";
+import { words as starterWords, units as starterUnits } from "./lessons.js?v=b5795aa2abdf";
+import { expandedWords } from "./expanded-words.js?v=b5795aa2abdf";
 
 export const stages = [
   { id: "primary", name: "小学", description: "常见词和简单句" },
@@ -12,6 +13,9 @@ export const units = [
   { id: "outdoors", name: "日常与出行", subtitle: "饮食、天气和出行", icon: "sun", color: "yellow" },
   { id: "ideas", name: "分析与表达", subtitle: "读写和论证中的常用词", icon: "layers", color: "lilac" },
   { id: "society", name: "环境与社会", subtitle: "环境、技术和社会议题", icon: "leaf", color: "green" },
+  { id: "primary-more", name: "小学常用词", subtitle: "家庭、校园、动作和日常表达", icon: "book", color: "yellow" },
+  { id: "middle-more", name: "初中拓展词", subtitle: "参考中考常用词汇", icon: "layers", color: "green" },
+  { id: "high-more", name: "高中拓展词", subtitle: "参考高中必修与选择性必修词汇", icon: "book", color: "lilac" },
 ];
 
 // A row contains the word, meaning, IPA, focus index, read-aloud chunks,
@@ -108,4 +112,5 @@ function toCard(row, stage, unit) {
 export const words = [
   ...starterWords.map(word => ({ ...word, stage: "primary" })),
   ...banks.flatMap(bank => bank.rows.map(row => toCard(row, bank.stage, bank.unit))),
+  ...expandedWords,
 ];

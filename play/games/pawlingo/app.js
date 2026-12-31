@@ -1,12 +1,14 @@
-import { pets } from "./lessons.js";
-import { stages, units, words } from "./curriculum.js";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js";
-import { beginCapture, canCaptureVoice, compareSentence, isVoiceModelReady } from "./voice.js";
+import { pets } from "./lessons.js?v=b5795aa2abdf";
+import { stages, units, words } from "./curriculum.js?v=b5795aa2abdf";
+import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=b5795aa2abdf";
+import { beginCapture, canCaptureVoice, gradeReading, isVoiceModelReady } from "./voice.js?v=b5795aa2abdf";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
 const renameDialog = document.querySelector("#rename-dialog");
 const storageKey = "pawlingo.v1";
+const libraryPageSize = 24;
+const wordById = new Map(words.map(word => [word.id, word]));
 const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
 const weChatVoiceHelp = "微信里若无法录音，点右上角「···」，选择「在浏览器打开」。";
 const careActions = {
@@ -50,6 +52,7 @@ function initialState() {
     day: dateKey(),
     petStats: Object.fromEntries(pets.map(pet => [pet.id, { food: 65, clean: 82, mood: 78, xp: 0 }])),
     completed: {},
+    voiceBest: {},
     history: [],
   };
 }
@@ -98,6 +101,8 @@ let playing;
 let playingKey = "";
 let activePage = "";
 let libraryStage = state.planStage;
+let libraryQuery = "";
+let libraryPage = 0;
 let renamePetId = "";
 let jumpToPractice = false;
 let dayTimer;
@@ -106,7 +111,7 @@ let skipPetClick = false;
 let petMotion;
 
 const currentPet = () => pets.find(pet => pet.id === state.pet);
-const currentWord = () => words.find(word => word.id === state.word);
+const currentWord = () => wordById.get(state.word);
 const stageWords = stage => words.filter(word => word.stage === stage);
 const petName = pet => state.petNames[pet.id] || pet.name;
 const petLabel = pet => escapeText(petName(pet));
@@ -133,11 +138,14 @@ function petArt(pet, extra = "") {
 function todaysPlan() {
   if (state.planQueue.day !== dateKey()) state.planQueue = { day: dateKey(), stages: {} };
   const assigned = state.planQueue.stages;
-  if (!assigned[state.planStage]) {
-    assigned[state.planStage] = orderPlan(words, state.planStage, state.completed);
+  const saved = assigned[state.planStage] ?? [];
+  if (saved.length !== stageWords(state.planStage).length) {
+    const known = new Set(saved);
+    const added = orderPlan(words, state.planStage, state.completed).filter(id => !known.has(id));
+    assigned[state.planStage] = saved.filter(id => wordById.has(id)).concat(added);
     save();
   }
-  return assigned[state.planStage].slice(0, state.planSize).map(id => words.find(word => word.id === id)).filter(Boolean);
+  return assigned[state.planStage].slice(0, state.planSize).map(id => wordById.get(id)).filter(Boolean);
 }
 
 function itemArt(item, extra = "") {
@@ -218,13 +226,17 @@ function quizPanel(word) {
   </div>`;
 }
 
+function wordShowcase(word) {
+  return `<div class="word-showcase">
+    <div class="word-picture ${units.find(unit => unit.id === word.unit).color}">${icon(word.icon)}</div>
+    <div class="word-title ${word.id.length > 8 ? "long-word" : ""}"><strong lang="en">${word.id}</strong><span><span lang="en" class="ipa">/${word.ipa}/</span> <span class="meaning">${word.zh}</span></span></div>
+    ${audioButton(`word-${word.id}`, `听 ${word.id} 的发音`)}
+  </div>`;
+}
+
 function phonicsPanel(word) {
   return `<div class="practice-content">
-    <div class="word-showcase">
-      <div class="word-picture ${units.find(unit => unit.id === word.unit).color}">${icon(word.icon)}</div>
-      <div class="word-title ${word.id.length > 8 ? "long-word" : ""}"><strong lang="en">${word.id}</strong><span><span lang="en" class="ipa">/${word.ipa}/</span> <span class="meaning">${word.zh}</span></span></div>
-      ${audioButton(`word-${word.id}`, `听 ${word.id} 的发音`)}
-    </div>
+    ${wordShowcase(word)}
     <div class="sound-label"><span>${word.parts ? "分段拼读" : "拆音拼读"}</span><small>${word.parts ? "点击听每一段" : "点击听每个音"}</small></div>
     <div class="sounds" style="--chunk-count:${word.chunks.length}">
       ${word.chunks.map(([letters, sound, file], i) => `<button class="sound-tile tone-${i}${playingKey === "ph-" + file ? " is-playing" : ""}" data-action="audio" data-arg="ph-${file}" aria-label="听 ${letters} 的音 /${sound}/"><b lang="en">${letters}</b><span class="ipa">/${sound}/</span>${icon("volume")}</button>`).join("")}
@@ -233,28 +245,43 @@ function phonicsPanel(word) {
   </div>`;
 }
 
-function voiceFeedback() {
+function voiceExercise(word) {
+  if (mode === "word") return { singleWord: true, key: `word:${word.id}`, text: word.id };
+  return { singleWord: false, key: `sentence:${word.id}:${exampleIndex}`, text: word.examples[exampleIndex][0] };
+}
+
+function voiceFeedback(singleWord) {
   if (!speechResult) return "";
   if (!speechResult.heard) {
     return `<div class="speech-result" role="status">${escapeText(speechResult.message)}</div>`;
   }
+  const heading = speechResult.correct ? (singleWord ? "单词匹配！" : "整句匹配！") : "再试一次";
+  const matchedWord = speechResult.alternate ? "识别成了同音词或同音拼写，读音匹配" : "系统听到了目标单词";
+  const detail = singleWord ? (speechResult.correct ? matchedWord : "再听一遍示范，然后只读这个词") :
+    `匹配 ${speechResult.matched}/${speechResult.total} 个词`;
   return `<div class="speech-result ${speechResult.correct ? "good" : ""}" role="status">
-    <strong>${speechResult.correct ? "整句匹配！" : "再试一次"}</strong>
+    <div class="speech-score-head">
+      <div class="speech-score"><small>本次得分</small><div><strong>${speechResult.score}</strong><span> / 100</span></div></div>
+      <div class="speech-score-detail"><strong>${heading}</strong><p>${detail}</p></div>
+    </div>
     <p>听到的是 <span lang="en">${escapeText(speechResult.heard)}</span></p>
-    ${speechResult.correct ? "" : `<div class="matched-words">${speechResult.tokens.map(token => `<span lang="en" class="${token.kind}" title="${({ match:"匹配", substitute:"读成了其他词", missing:"可能漏读", extra:"多读的词" })[token.kind]}">${escapeText(token.text)}${token.kind === "extra" ? " +" : ""}</span>`).join("")}</div><small>橙色词请重读，带 + 的词是多听到的。</small>`}
+    ${speechResult.correct || singleWord ? "" : `<div class="matched-words">${speechResult.tokens.map(token => `<span lang="en" class="${token.kind}" title="${({ match:"匹配", substitute:"读成了其他词", missing:"可能漏读", extra:"多读的词" })[token.kind]}">${escapeText(token.text)}${token.kind === "extra" ? " +" : ""}</span>`).join("")}</div><small>橙色词请重读，带 + 的词是多听到的。</small>`}
   </div>`;
 }
 
-function sentencePanel(word) {
+function voicePanel(word) {
+  const exercise = voiceExercise(word);
+  const best = state.voiceBest[exercise.key];
   const [english, chinese] = word.examples[exampleIndex];
   const controls = {
     idle: [icon("mic") + " 开始跟读", "record", ""],
     requesting: [icon("clock") + " 等待麦克风权限…", "cancel-recording", " listening"],
-    recording: [icon("stop") + " 读完了，开始核对", "record-stop", " listening"],
-    checking: [icon("clock") + (isVoiceModelReady() ? " 正在核对…" : " 正在加载识别模型并核对…"), "cancel-recording", " listening"],
+    recording: [icon("stop") + " 读完了，开始评分", "record-stop", " listening"],
+    checking: [icon("clock") + (isVoiceModelReady() ? " 正在评分…" : " 正在加载识别模型并评分…"), "cancel-recording", " listening"],
   };
   const [label, action, className] = controls[micStatus];
   return `<div class="practice-content sentence-content">
+    ${exercise.singleWord ? wordShowcase(word) : `
     <div class="examples" aria-label="例句选择">
       ${word.examples.map((_, i) => `<button data-action="example" data-arg="${i}" class="${i === exampleIndex ? "chosen" : ""}" aria-pressed="${i === exampleIndex}">例句 ${i + 1}</button>`).join("")}
     </div>
@@ -265,11 +292,12 @@ function sentencePanel(word) {
         ${audioButton(`sentence-${word.id}-${exampleIndex}`, "听示范", "text-button")}
         ${audioButton(`sentence-${word.id}-${exampleIndex}-slow`, "慢速", "text-button")}
       </div>
-    </div>
-    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "正在录音，读完后点击下方按钮。" : "读出整句，看看识别到的词是否一致。"}</span></div>
+      ${word.sources ? `<details class="example-credit"><summary>例句出处</summary><a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][0][0]}" target="_blank" rel="noopener noreferrer">原句 · ${escapeText(word.sources[exampleIndex][0][1])}</a> · <a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][1][0]}" target="_blank" rel="noopener noreferrer">译文 · ${escapeText(word.sources[exampleIndex][1][1])}</a></details>` : ""}
+    </div>`}
+    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "正在录音，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
     ${button(label, action, "", "primary full mic-button" + className)}
-    ${voiceFeedback()}
-    <small class="privacy-tip">音频在本机识别。${isVoiceModelReady() ? "" : "首次录音会加载约 41 MB 的模型。"}</small>
+    ${voiceFeedback(exercise.singleWord)}
+    <small class="privacy-tip">${speechResult?.heard ? "分数参考词句匹配和识别把握。" : "音频在本机识别。"}${isVoiceModelReady() ? "" : "首次录音会加载约 41 MB 的模型。"}</small>
     ${inWeChat ? `<small class="wechat-voice-help">${weChatVoiceHelp}</small>` : ""}
   </div>`;
 }
@@ -290,9 +318,10 @@ function practiceCard() {
     </div>
     <div class="study-tabs" aria-label="练习方式">
       <button class="${mode === "phonics" ? "active" : ""}" data-action="mode" data-arg="phonics" aria-pressed="${mode === "phonics"}">${icon("layers")} 自然拼读 ${completed(word, "phonics") ? icon("check") : ""}</button>
+      <button class="${mode === "word" ? "active" : ""}" data-action="mode" data-arg="word" aria-pressed="${mode === "word"}">${icon("mic")} 单词跟读</button>
       <button class="${mode === "sentence" ? "active" : ""}" data-action="mode" data-arg="sentence" aria-pressed="${mode === "sentence"}">${icon("mic")} 例句跟读 ${completed(word, "sentence") ? icon("check") : ""}</button>
     </div>
-    ${mode === "phonics" ? phonicsPanel(word) : sentencePanel(word)}
+    ${mode === "phonics" ? phonicsPanel(word) : voicePanel(word)}
     ${mode === "phonics" && !quiz ? `<div class="reward-hint">${icon("starcoin")}${passedToday(word, "phonics") ? "今日奖励已领取" : "今日首通 +5 积分 · +5 饼干 · +10 经验"}</div>` : ""}
   </section>`;
 }
@@ -322,17 +351,42 @@ function home() {
   ${petPicker()}`;
 }
 
-function library() {
-  const visible = stageWords(libraryStage);
-  return `<section class="intro intro-secondary"><div><h1>单词本</h1><p>按学段浏览单词。词卡包含美式示范、拼读拆分和两句例句。</p></div><a href="#plan" class="secondary">${icon("calendar")} 每日计划</a></section>
-    ${stageTabs(libraryStage, "library-stage")}
-    <div class="unit-list">${units.filter(unit => visible.some(word => word.unit === unit.id)).map(unit => `<section class="unit card">
-      <div class="unit-title"><span class="unit-icon ${unit.color}">${icon(unit.icon)}</span><div><h2>${unit.name}</h2><p>${unit.subtitle}</p></div></div>
-      <div class="word-grid">${visible.filter(word => word.unit === unit.id).map(word => `<button class="library-word" data-action="select-word" data-arg="${word.id}">
-        <span><strong lang="en">${word.id}</strong><small class="ipa">/${word.ipa}/ · ${word.zh}</small></span>
+function libraryCards(visible, showStage = false) {
+  return `<div class="word-grid">${visible.map(word => `<button class="library-word" data-action="select-word" data-arg="${word.id}">
+        <span><strong lang="en">${word.id}</strong><small class="ipa">/${word.ipa}/ · ${word.zh}</small>${showStage ? `<small class="library-stage-label">${stages.find(stage => stage.id === word.stage).name}</small>` : ""}</span>
         ${icon(completed(word, "phonics") && completed(word, "sentence") ? "check" : "chevron")}
-      </button>`).join("")}</div>
-    </section>`).join("")}</div>`;
+      </button>`).join("")}</div>`;
+}
+
+function libraryResults() {
+  const query = libraryQuery.trim().normalize("NFKC").toLowerCase();
+  const matches = query ? words.filter(word => word.id.includes(query) || word.zh.includes(query))
+    .sort((a, b) => Number(b.id === query) - Number(a.id === query) || Number(b.id.startsWith(query)) - Number(a.id.startsWith(query))) : stageWords(libraryStage);
+  if (!matches.length) return `<p class="card library-empty" role="status">全词库里没有找到「${escapeText(libraryQuery.trim())}」。试试完整单词、词首或中文词义。</p>`;
+  const pages = Math.ceil(matches.length / libraryPageSize);
+  const start = libraryPage * libraryPageSize;
+  const visible = matches.slice(start, start + libraryPageSize);
+  const list = query ? `<section class="unit card"><div class="unit-title"><h2>搜索结果</h2><p role="status">全库找到 ${matches.length} 个词</p></div>${libraryCards(visible, true)}</section>` :
+    units.filter(unit => visible.some(word => word.unit === unit.id)).map(unit => `<section class="unit card">
+      <div class="unit-title"><span class="unit-icon ${unit.color}">${icon(unit.icon)}</span><div><h2>${unit.name}</h2><p>${unit.subtitle}</p></div></div>
+      ${libraryCards(visible.filter(word => word.unit === unit.id))}
+    </section>`).join("");
+  return `<div class="unit-list">${list}</div>
+    ${pages > 1 ? `<nav class="library-pagination" aria-label="词库分页">
+      <button class="secondary" data-action="library-prev" ${libraryPage === 0 ? "disabled" : ""}>${icon("back")} 上一页</button>
+      <span>第 ${libraryPage + 1} / ${pages} 页</span>
+      <button class="secondary" data-action="library-next" ${libraryPage + 1 === pages ? "disabled" : ""}>下一页 ${icon("chevron")}</button>
+    </nav>` : ""}`;
+}
+
+function library() {
+  return `<section class="intro intro-secondary"><div><h1>单词本</h1><p>${words.length} 个单词 · ${words.reduce((sum, word) => sum + word.examples.length, 0)} 句例句</p></div><a href="#plan" class="secondary">${icon("calendar")} 每日计划</a></section>
+    <div class="library-tools">
+      ${stageTabs(libraryStage, "library-stage")}
+      <input type="search" id="library-query" aria-label="搜索全部单词" placeholder="搜索英文或中文" value="${escapeText(libraryQuery)}">
+    </div>
+    <div id="library-results">${libraryResults()}</div>
+    <details class="library-sources"><summary>词汇与例句来源</summary><p>分级参考中考词汇标签和高中英语课标。释义参考 <a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noopener noreferrer">ECDICT</a>，美式读音参考 <a href="https://github.com/cmusphinx/cmudict" target="_blank" rel="noopener noreferrer">CMUdict</a>。新增例句来自 <a href="https://www.manythings.org/anki/" target="_blank" rel="noopener noreferrer">Tatoeba 双语语料</a>，按 <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener noreferrer">CC BY 2.0 FR</a> 使用，部分译文转换为简体。作者见例句出处。</p></details>`;
 }
 
 function checkInButton() {
@@ -345,7 +399,7 @@ function checkInButton() {
 function stageTabs(selected, action) {
   return `<div class="stage-tabs" aria-label="学段">${stages.map(stage =>
     `<button class="stage-option" data-action="${action}" data-arg="${stage.id}" aria-pressed="${stage.id === selected}">
-      <strong>${stage.name}</strong><small>${stage.description}</small>
+      <strong>${stage.name}${action === "library-stage" ? ` <small>${stageWords(stage.id).length} 词</small>` : ""}</strong><small>${stage.description}</small>
     </button>`).join("")}</div>`;
 }
 
@@ -599,7 +653,10 @@ function updateAudioButtons() {
 function play(key) {
   if (micStatus !== "idle") cancelMic();
   stopPlayback();
-  const player = new Audio(`assets/audio/${key}.mp3`);
+  const slower = key.startsWith("sentence-") && key.endsWith("-slow") && currentWord().sources;
+  const sourceKey = slower ? key.slice(0, -5) : key;
+  const player = new Audio(`assets/audio/${sourceKey}.mp3`);
+  if (slower) player.playbackRate = .75;
   playing = player;
   playingKey = key;
   updateAudioButtons();
@@ -634,6 +691,7 @@ function microphoneMessage(error) {
 
 async function record() {
   stopPlayback();
+  const exercise = voiceExercise(currentWord());
   if (!canCaptureVoice()) {
     speechResult = { message: inWeChat ? weChatVoiceHelp : "当前浏览器无法录音。请用 Safari、Chrome 或 Edge 打开此试玩页。" };
     render();
@@ -651,17 +709,21 @@ async function record() {
     micStatus = "checking";
     render();
     try {
-      const heard = await transcription;
+      const recognition = await transcription;
       if (controller.signal.aborted) return;
-      if (!heard) speechResult = { message: "没有听清。靠近麦克风，读完整句后再点核对。" };
-      else speechResult = { heard, ...compareSentence(currentWord().examples[exampleIndex][0], heard) };
+      speechResult = gradeReading(exercise.text, recognition, exercise.singleWord) ?? {
+        message: exercise.singleWord ? "没有听清。靠近麦克风，读出单词后再点评分。" : "没有听清。靠近麦克风，读完整句后再点评分。",
+      };
     } catch (error) {
       if (controller.signal.aborted) return;
       speechResult = { message: microphoneMessage(error) };
     }
     micStatus = "idle";
     micSession = undefined;
-    if (speechResult.correct && state.pet === pet && reward("sentence")) return;
+    const newBest = speechResult.score > (state.voiceBest[exercise.key] ?? -1);
+    if (newBest) state.voiceBest[exercise.key] = speechResult.score;
+    if (!exercise.singleWord && speechResult.correct && state.pet === pet && reward("sentence")) return;
+    if (newBest) save();
     render();
   };
   try {
@@ -786,12 +848,18 @@ function onAction(event) {
     case "check-in": runCheckIn(); break;
     case "redeem":
     case "equip": updateItem(action, arg); break;
-    case "library-stage": libraryStage = arg; render(); break;
+    case "library-stage": libraryStage = arg; libraryQuery = ""; libraryPage = 0; render(); break;
+    case "library-prev":
+    case "library-next":
+      libraryPage += action === "library-prev" ? -1 : 1;
+      render();
+      main.querySelector("#library-query")?.scrollIntoView({ block: "nearest" });
+      break;
     case "plan-stage": state.planStage = arg; save(); render(); break;
     case "plan-size": state.planSize = Number(arg); save(); render(); break;
     case "plan-word":
     case "plan-item": {
-      const target = words.find(candidate => candidate.id === arg);
+      const target = wordById.get(arg);
       jumpToPractice = true;
       changeWord(arg, passedToday(target, "phonics") ? "sentence" : "phonics");
       break;
@@ -861,7 +929,18 @@ function onAction(event) {
   }
 }
 
+function updateLibrarySearch(event) {
+  if (event.target.id !== "library-query" || event.isComposing) return;
+  const results = main.querySelector("#library-results");
+  if (!results) return;
+  libraryQuery = event.target.value;
+  libraryPage = 0;
+  results.innerHTML = libraryResults();
+}
+
 document.addEventListener("click", onAction);
+document.addEventListener("input", updateLibrarySearch);
+document.addEventListener("compositionend", updateLibrarySearch);
 document.addEventListener("pointerdown", startPetStroke, { passive: true });
 document.addEventListener("pointermove", movePetStroke, { passive: true });
 document.addEventListener("pointerup", endPetStroke, { passive: true });

@@ -225,6 +225,15 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
 .speech-result.good { background: #ebf4e5; color: #28553b; border-color: #e0ecda; }
 .speech-result p { margin-top: 3px; }
 .speech-result p span { font-weight: 900; font-size: 14px; }
+.speech-score-head { display: flex; align-items: center; gap: 11px; margin-bottom: 5px; }
+.speech-score { flex: none; border-radius: 9px; background: #f4e5ca; padding: 5px 9px; }
+.speech-result.good .speech-score { background: #dcecd6; }
+.speech-score > small { display: block; font-size: 10px; font-weight: 900; }
+.speech-score > div { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; line-height: 1.02; }
+.speech-score > div > strong { font-size: 31px; letter-spacing: -.04em; }
+.speech-score > div > span { font-size: 11px; }
+.speech-score-detail > strong { font-size: 14px; }
+.voice-best { flex: none; margin-left: auto; background: #ecf2e8; color: var(--forest-dark); border-radius: 999px; padding: 2px 7px; font-size: 11px; white-space: nowrap; }
 .matched-words { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 3px; }
 .matched-words span { border-radius: 5px; padding: 2px 5px; font-size: 13px; font-weight: 900; }
 .matched-words .match { background: #e3ecdc; color: #2c573e; }
@@ -263,6 +272,20 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
 .library-word strong { display: block; font-size: 23px; }
 .library-word small { color: var(--muted); }
 .library-word .i { color: var(--forest); }
+.library-word > span { min-width: 0; overflow-wrap: anywhere; }
+.library-word .library-stage-label { display: block; color: var(--forest-dark); margin-top: 2px; }
+.library-tools { display: flex; align-items: stretch; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.library-tools .stage-tabs { flex: 1; margin-bottom: 0; }
+.library-tools .stage-option strong small { margin-left: 2px; font-weight: 700; }
+#library-query { width: min(34%, 280px); align-self: center; min-height: 43px; padding: 6px 12px; border: 1px solid #cbdacb; border-radius: 10px; color: var(--ink); background: #fffefa; font: 16px var(--body-font); }
+#library-query:focus { outline: 2px solid #95b49a; }
+.library-pagination { justify-content: center; gap: 12px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+.library-empty { padding: 18px; color: var(--muted); }
+.library-sources { margin-top: 15px; color: var(--muted); font-size: 12px; }
+.library-sources summary, .example-credit summary { cursor: pointer; }
+.library-sources p { margin-top: 7px; }
+.library-sources a, .example-credit a { text-decoration: underline; text-underline-offset: 2px; }
+.example-credit { margin-top: 8px; color: var(--muted); font-size: 11px; }
 .progress-summary { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 13px; margin-bottom: 15px; }
 .summary { display: flex; gap: 10px; align-items: center; padding: 12px; min-width: 0; font-size: 14px; }
 .summary strong { margin-left: auto; font-size: 25px; }
@@ -506,6 +529,11 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
   .product-info { padding: 6px 4px; }
   .product h3 { font-size: 12px; }
   .word-title.long-word > strong { font-size: clamp(25px, 7.5vw, 35px); }
+  .library-tools { flex-direction: column; gap: 7px; }
+  #library-query { width: 100%; }
+  .library-tools .stage-option { padding-inline: 7px; }
+  .library-word { padding-inline: 8px; }
+  .library-word strong { font-size: clamp(15px, 5vw, 23px); }
 }
 @media (max-width: 350px) {
   nav a { gap: 3px; font-size: 10px; }
@@ -515,6 +543,8 @@ nav a:hover, nav a[aria-current] { background: var(--green-light); color: var(--
   .plan-word-steps > span { padding-inline: 4px; }
   .product-button { font-size: 10px; }
   .product-button .i { display: none; }
+  .study-tabs button { gap: 3px; font-size: 12px; padding-inline: 2px; }
+  .study-tabs button .i-check { display: none; }
 }
 
 @media (any-pointer: coarse) {
