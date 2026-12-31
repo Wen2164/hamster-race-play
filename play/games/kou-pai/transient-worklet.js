@@ -29,14 +29,19 @@ class Biquad {
 
 class MouthTransient extends AudioWorkletProcessor {
   input = new Biquad("highpass", 135, Math.SQRT1_2);
-  bass = new Biquad("bandpass", 410, .82);
-  middle = new Biquad("bandpass", 1160, 1.52);
-  treble = new Biquad("highpass", 2700, Math.SQRT1_2);
-  envelope = 0;
-  floor = .0015;
+  bands = [
+    new Biquad("bandpass", 380, .90),
+    new Biquad("bandpass", 750, 1.45),
+    new Biquad("bandpass", 1135, 2.75),
+    new Biquad("bandpass", 1600, 2.10),
+    new Biquad("bandpass", 2650, 1.05),
+    new Biquad("highpass", 4200, Math.SQRT1_2)
+  ];
+  bandPower = new Float64Array(this.bands.length);
+  noise = new Float64Array(this.bands.length).fill(.0009);
+  frames = [];
   started = null;
-  pulse = null;
-  lastStrongPeak = -Infinity;
+  pending = null;
   reported = -Infinity;
   sensitivity = 50;
 
@@ -48,80 +53,117 @@ class MouthTransient extends AudioWorkletProcessor {
   process(inputs) {
     const samples = inputs[0]?.[0];
     if (!samples?.length) return true;
-    let power = 0, low = 0, mid = 0, high = 0;
+    this.bandPower.fill(0);
+    let power = 0;
     for (const sample of samples) {
       const value = this.input.step(sample);
       power += value * value;
-      low += this.bass.step(value) ** 2;
-      mid += this.middle.step(value) ** 2;
-      high += this.treble.step(value) ** 2;
+      for (let band = 0; band < this.bands.length; band++) {
+        const output = this.bands[band].step(value);
+        this.bandPower[band] += output * output;
+      }
     }
     const level = Math.sqrt(power / samples.length);
     const now = currentTime;
+    const blockTime = samples.length / sampleRate;
     this.started ??= now;
-    const priming = now - this.started < .16;
-    const previousLevel = this.envelope;
-    this.envelope += (level - this.envelope) * .19;
-    const ratio = 3.35 - this.sensitivity * .016;
-    const minimum = .017 * Math.pow(.08, this.sensitivity / 100);
-    const threshold = Math.max(minimum, this.floor * ratio);
-    let detected = null;
-
-    if (!priming && !this.pulse && now - this.lastStrongPeak > .105 &&
-        level > threshold && level > previousLevel * 1.42) {
-      this.pulse = {
-        began: now, peakTime: now, peakLevel: 0, threshold, floor: this.floor,
-        power: 0, low: 0, mid: 0, high: 0, quietFor: 0
-      };
-    }
-    const pulse = this.pulse;
-    if (pulse) {
-      const blockTime = samples.length / sampleRate;
-      const age = now - pulse.began;
-      if (level > pulse.peakLevel) {
-        pulse.peakLevel = level;
-        pulse.peakTime = now;
-      }
-      if (level > Math.max(pulse.floor * 1.45, pulse.peakLevel * .18)) {
-        pulse.power += power;
-        pulse.low += low;
-        pulse.mid += mid;
-        pulse.high += high;
-      }
-      if (level < Math.max(pulse.floor * 1.55, pulse.peakLevel * .29)) {
-        pulse.quietFor += blockTime;
-      } else {
-        pulse.quietFor = 0;
-      }
-      const settled = age >= .050 && pulse.quietFor >= .010;
-      const timedOut = age >= .096 && (now - pulse.peakTime >= .014 || age >= .118);
-      if (settled || timedOut) {
-        const decayed = settled || level < pulse.peakLevel * .37;
-        const duration = pulse.power / (sampleRate * pulse.peakLevel ** 2);
-        const strength = pulse.peakLevel / pulse.threshold;
-        if (decayed && duration < .038 && strength >= 1.68) {
-          if (strength >= 2.5) this.lastStrongPeak = pulse.peakTime;
-          detected = {
-            // Use the main attack for rhythm timing, even when a softer noise started the detection.
-            time: Math.max(pulse.began, pulse.peakTime - .006),
-            features: [Math.min(1, pulse.low / pulse.power), Math.min(1, pulse.mid / pulse.power),
-              Math.min(1, pulse.high / pulse.power),
-              Math.min(1, duration / .038)]
-          };
-        }
-        this.pulse = null;
-      }
-    } else {
-      const adaptation = level < this.floor ? .045 : priming ? .027 : .008;
-      this.floor = Math.max(.0008, this.floor + (Math.min(level, this.floor * 2.5) - this.floor) * adaptation);
+    const priming = now - this.started < .14;
+    const amplitudes = Array.from(this.bandPower, (band) => Math.sqrt(band / samples.length));
+    this.frames.push({ now, amplitudes, noise: Array.from(this.noise) });
+    for (let band = 0; band < this.bands.length; band++) {
+      const amplitude = amplitudes[band];
+      const background = this.noise[band];
+      const rate = amplitude < background ? .066 : priming ? .060 : .017;
+      this.noise[band] = Math.max(.0004, background + (Math.min(amplitude, background * 2.5) - background) * rate);
     }
 
+    const preFrames = Math.ceil(.032 / blockTime);
+    const afterFrames = Math.ceil(.028 / blockTime);
+    const limit = preFrames + afterFrames + 1;
+    if (this.frames.length > limit) this.frames.shift();
+    const peak = !priming && this.frames.length === limit ? this.findPeak(preFrames, blockTime) : null;
+    const detected = this.pickAttack(peak, now);
     if (detected || now - this.reported >= .045) {
       this.port.postMessage({ level, ...detected });
       this.reported = now;
     }
     // Only analysis runs here. The worklet's output is intentionally silent.
     return true;
+  }
+
+  findPeak(index, blockTime) {
+    const peak = this.frames[index];
+    const centerWindow = Math.ceil(.011 / blockTime);
+    const shoulders = Math.ceil(.016 / blockTime);
+    const minimum = .010 * Math.pow(.08, this.sensitivity / 100);
+    const contrast = 3.45 - this.sensitivity * .014;
+    if (!peak.amplitudes.some((amplitude, band) => amplitude >= Math.max(minimum, peak.noise[band] * contrast))) {
+      return null;
+    }
+    // Compare each band against both its adaptive floor and the sound just before the attack.
+    const left = this.frames.slice(0, index - shoulders + 1);
+    const right = this.frames.slice(index + shoulders);
+    const neighborhood = this.frames.slice(index - centerWindow, index + centerWindow + 1);
+    const before = this.bands.map((_, band) => left.reduce((total, frame) =>
+      total + frame.amplitudes[band], 0) / left.length);
+    const background = this.bands.map((_, band) => Math.max(peak.noise[band], before[band] * .82));
+    let winner = -1;
+    let strongest = 0;
+    for (let band = 0; band < this.bands.length; band++) {
+      const amplitude = peak.amplitudes[band];
+      const floor = background[band];
+      if (amplitude < Math.max(minimum, floor * contrast)) continue;
+      if (neighborhood.some((frame) => frame.amplitudes[band] > amplitude)) continue;
+      const tail = right.reduce((total, frame) => total + frame.amplitudes[band], 0) / right.length;
+      if (tail > Math.max(floor * 1.6, amplitude * .66)) continue;
+      const strength = amplitude / Math.max(floor, minimum * .65);
+      if (strength > strongest) {
+        strongest = strength;
+        winner = band;
+      }
+    }
+    if (winner === -1) return null;
+
+    const shape = this.bands.map(() => 0);
+    let energy = 0, maxPower = 0;
+    for (const frame of this.frames) {
+      const time = frame.now - peak.now;
+      if (time < -.010 || time > .020) continue;
+      let power = 0;
+      for (let band = 0; band < shape.length; band++) {
+        const excess = Math.max(0, frame.amplitudes[band] ** 2 - (background[band] * 1.36) ** 2);
+        shape[band] += excess;
+        power += excess;
+      }
+      maxPower = Math.max(maxPower, power);
+      energy += power;
+    }
+    if (!maxPower || energy / maxPower * blockTime > .026) return null;
+    const upper = (shape[3] + shape[4] + shape[5]) / energy;
+    return {
+      time: peak.now - .004,
+      quality: Math.sqrt(maxPower * strongest) * (.72 + upper * .75),
+      contrast: strongest,
+      features: [...shape.map((value) => value / energy), Math.min(1, energy / maxPower * blockTime / .035)]
+    };
+  }
+
+  pickAttack(peak, now) {
+    // One mouth sound often peaks in several bands. Keep its strongest attack.
+    let ready = null;
+    if (peak) {
+      if (!this.pending || peak.time - this.pending.from > .048) {
+        ready = this.pending?.peak;
+        this.pending = { from: peak.time, peak };
+      } else if (peak.quality > this.pending.peak.quality) {
+        this.pending.peak = peak;
+      }
+    }
+    if (!ready && this.pending && now - this.pending.from >= .081) {
+      ready = this.pending.peak;
+      this.pending = null;
+    }
+    return ready;
   }
 }
 

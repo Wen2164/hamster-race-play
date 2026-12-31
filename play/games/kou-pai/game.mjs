@@ -1,5 +1,5 @@
 import { countIn, roundDuration, tracks } from "./track.mjs?v=7";
-import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=4";
+import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=8";
 import { addScore, isScoreStorageKey, scoresFor } from "./leaderboard.mjs?v=7";
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,7 @@ const lanes = Object.fromEntries(Object.keys(controls).map((lane) => [lane, boar
 const labels = { lip: "张合嘴", click: "弹舌" };
 const keyLanes = { KeyF: "lip", KeyJ: "click" };
 const trackChoiceKey = "koupai.trackChoice";
-const soundProfileKey = "koupai.soundProfile.v4";
+const soundProfileKey = "koupai.soundProfile.v8";
 const inWechat = /MicroMessenger/i.test(navigator.userAgent);
 const AudioEngine = window.AudioContext || window.webkitAudioContext;
 const trackAudio = $("track-audio");
@@ -415,9 +415,9 @@ const sensors = new MouthSensors({
     const amplitude = Math.min(1, .23 + Math.sqrt(level) * 3.1);
     $("mic-monitor").style.setProperty("--amplitude", amplitude);
   },
-  sound: (features, lane, at) => {
+  sound: (features, lane, at, calibratable) => {
     if ($("calibration").open) {
-      capturePulse(features, at);
+      if (calibratable) capturePulse(features, at);
     } else if (lane) {
       flashMic(lane);
       act(lane, at, true);
@@ -433,7 +433,8 @@ sensors.setSensitivity(sensitivity);
 try {
   const previousProfile = JSON.parse(localStorage.getItem(soundProfileKey));
   if (isSoundProfile(previousProfile)) sensors.profile = previousProfile;
-  else calibrationChanged = localStorage.getItem("koupai.soundProfile") !== null;
+  else calibrationChanged = ["koupai.soundProfile.v4", "koupai.soundProfile"]
+    .some((key) => localStorage.getItem(key) !== null);
 } catch { /* calibration remains optional */ }
 
 function flashMic(lane) {
@@ -545,7 +546,7 @@ function capturePulse(features, at) {
   const profile = fitSoundProfile(samples);
   if (!profile) {
     calibration.lane = "lip";
-    $("calibration-copy").textContent = "两组声音太接近，或同一组声音差别太大。用低一点的「啵」和清脆的「嗒」再试。";
+    $("calibration-copy").textContent = "两组声音太接近。用低一点的「啵」和清脆的「嗒」再试。";
     $("capture-sound").textContent = "重新采集张合嘴";
     return;
   }

@@ -1,5 +1,25 @@
-const weights = [1.0, 1.4, .8, .34];
+// Six band-energy fractions from low to high, followed by effective attack duration.
+const weights = [1.1, .85, 1.35, 1.2, .85, .97, 1.0];
 const kinds = ["lip", "click"];
+const referenceShapes = {
+  lip: [
+    [.460, .250, .075, .075, .073, .065, .290],
+    [.156, .257, .291, .145, .109, .041, .225],
+    [.190, .320, .170, .120, .095, .105, .282],
+    [.121, .105, .059, .083, .211, .425, .290],
+    [.105, .210, .425, .177, .082, .006, .142],
+    [.097, .060, .043, .053, .180, .567, .250],
+    [.077, .210, .116, .138, .210, .249, .425]
+  ],
+  click: [
+    [.070, .191, .400, .172, .103, .064, .209],
+    [.018, .056, .098, .365, .274, .189, .143],
+    [.033, .035, .038, .139, .201, .550, .150],
+    [.020, .124, .129, .196, .217, .314, .180],
+    [.078, .201, .447, .166, .102, .006, .220],
+    [.181, .010, .015, .027, .082, .685, .181]
+  ]
+};
 
 function distance(a, b) {
   return Math.sqrt(a.reduce((total, value, index) =>
@@ -18,34 +38,29 @@ export function isSoundProfile(profile) {
 
 export function fitSoundProfile(samples) {
   if (!isSoundProfile(samples)) return null;
-  const overlap = samples.lip.some((lip) => samples.click.some((click) => distance(lip, click) < .10));
+  const overlap = samples.lip.some((lip) => samples.click.some((click) => distance(lip, click) < .080));
   return overlap ? null : { lip: samples.lip.slice(), click: samples.click.slice() };
 }
 
-function defaultLane([bass, middle, treble, duration]) {
-  if (duration > .62 && middle < .22 && treble < .24) return null;
-  if (middle + treble < .11 && duration > .22) return null;
-  // Tongue clicks can have a strong middle-frequency resonance or a very short bright attack.
-  if ((middle >= .34 && middle > bass * 1.68) ||
-      (treble >= .42 && bass < .127) || (treble >= .49 && duration < .187)) return "click";
-  if (bass >= .33 || treble >= .30) return "lip";
-  return null;
+function closestShape(features, shapes) {
+  return Math.min(...shapes.map((shape) => distance(features, shape)));
 }
 
-export function classifySound(features, profile = null) {
-  const lane = defaultLane(features);
-  if (!profile || !lane) return lane;
-  const lipDistance = Math.min(...profile.lip.map((sample) => distance(features, sample)));
-  const clickDistance = Math.min(...profile.click.map((sample) => distance(features, sample)));
-  if (Math.min(lipDistance, clickDistance) <= .20 && Math.abs(lipDistance - clickDistance) >= .064) {
-    return lipDistance < clickDistance ? "lip" : "click";
+export function classifySound(features, profile, contrast, sensitivity = 50) {
+  if (!validFeatures(features) || !Number.isFinite(contrast)) return null;
+  const contrastAdjustment = (50 - sensitivity) * .024;
+  if (profile) {
+    const lip = closestShape(features, profile.lip);
+    const click = closestShape(features, profile.click);
+    if (Math.min(lip, click) <= .165 && Math.abs(lip - click) >= .060 && contrast >= 3.35 + contrastAdjustment) {
+      return lip < click ? "lip" : "click";
+    }
   }
-  // A clearly shaped sound may vary from the three samples. Keep weak unmatched bursts silent.
-  const [bass, middle, treble, duration] = features;
-  const distinctive = lane === "click"
-    ? middle >= .35 || treble >= .50
-    : (bass >= .41 && (middle >= .085 || treble >= .09)) || (treble >= .40 && duration <= .56);
-  return distinctive ? lane : null;
+  const lip = closestShape(features, referenceShapes.lip);
+  const click = closestShape(features, referenceShapes.click);
+  const minimumContrast = lip < click ? 4.05 + Math.min(2.15, lip * 11) : 3.05;
+  if (Math.min(lip, click) > .29 || contrast < minimumContrast + contrastAdjustment) return null;
+  return lip < click ? "lip" : "click";
 }
 
 export class MouthSensors {
@@ -70,7 +85,7 @@ export class MouthSensors {
     });
     try {
       if (!await resumed) throw new Error("无法启动浏览器音频");
-      this.workletModule ||= audio.audioWorklet.addModule(new URL("transient-worklet.js?v=4", import.meta.url))
+      this.workletModule ||= audio.audioWorklet.addModule(new URL("transient-worklet.js?v=8", import.meta.url))
         .catch((error) => { this.workletModule = null; throw error; });
       await this.workletModule;
       if (generation !== this.generation) {
@@ -86,10 +101,12 @@ export class MouthSensors {
         this.callbacks.level(data.level);
         if (data.features) {
           const at = performance.now() + (data.time - audio.currentTime) * 1000;
-          let lane = classifySound(data.features, this.profile);
-          if (lane && data.time - (this.lastHit[lane] ?? -Infinity) > .105) this.lastHit[lane] = data.time;
+          const { features, contrast, time } = data;
+          let lane = classifySound(features, this.profile, contrast, this.sensitivity);
+          if (lane && time - (this.lastHit[lane] ?? -Infinity) > .18) this.lastHit[lane] = time;
           else lane = null;
-          this.callbacks.sound(data.features, lane, at);
+          const calibratable = contrast >= 3.6 && features[6] < .62;
+          this.callbacks.sound(features, lane, at, calibratable);
         }
       };
       this.setSensitivity(this.sensitivity);
