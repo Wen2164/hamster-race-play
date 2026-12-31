@@ -9,7 +9,7 @@ const ui = {
   challenge: byId("challenge"), start: byId("start"),
   quiz: byId("quiz"), operation: byId("operation"), round: byId("round"),
   question: byId("question"), answers: byId("answers"), feedback: byId("feedback"), hint: byId("hint"), nextQuestion: byId("next-question"),
-  timerRow: byId("timer-row"), clock: byId("clock"), timebar: byId("timebar"), pressure: byId("opponent-pressure"),
+  timerRow: byId("timer-row"), clock: byId("clock"), timebar: byId("timebar"), rivalStatus: byId("rival-status"),
   results: byId("results"), resultTitle: byId("result-title"), resultCopy: byId("result-copy"),
   ranking: byId("ranking"), again: byId("again"), review: byId("review"), worked: byId("worked"),
   stationResults: byId("station-results"), skillSummary: byId("skill-summary"),
@@ -127,7 +127,7 @@ function startRace() {
     problems: raceRules.questions(difficult),
     turn: 0, phase: "question", rejected: null, streak: 0,
     lastFrame: now, elapsed: 0, deadline: now, nextAt: 0,
-    boost: 0, boostUntil: 0, gateUntil: 0, finish: null, finishPace: 2.6, pressure: 0,
+    boost: 0, boostUntil: 0, gateUntil: 0, finish: null, finishPace: 2.6,
     distances: [0, 0, 0, 0], history: [], ranking: [], checkpoints: [],
     rivals: raceRules.createRivals(), sprints: [0, 0, 0], overtake: null,
   };
@@ -141,6 +141,7 @@ function startRace() {
   ui.quiz.hidden = false;
   ui.gate.hidden = true;
   ui.review.open = false;
+  showRivalStatus(-1);
   openQuestion(now);
   requestAnimationFrame(time => runFrame(time, token));
 }
@@ -153,16 +154,11 @@ function clock(remaining) {
   if (ui.timerRow.dataset.urgent !== urgent) ui.timerRow.dataset.urgent = urgent;
 }
 
-function setPressure(gain) {
-  game.pressure = gain;
-  ui.pressure.dataset.active = String(gain > 0);
-  updateText(ui.pressure, gain ? `三只对手 +${gain} 米/秒` : `每 ${raceRules.pressureInterval} 秒没答对，对手就加速一次。`);
-}
-
-function updatePressure(now) {
-  const remaining = (game.deadline - now) / 1000;
-  const gain = raceRules.opponentPressure(remaining);
-  if (game.pressure !== gain) setPressure(gain);
+function showRivalStatus(chasing) {
+  const active = String(chasing !== -1);
+  if (ui.rivalStatus.dataset.active !== active) ui.rivalStatus.dataset.active = active;
+  const text = chasing === -1 ? "对手会找机会冲刺。" : `${riders[chasing + 1].hamster.name}正在冲刺！`;
+  updateText(ui.rivalStatus, text);
 }
 
 function renderChoices(container, problem, onAnswer) {
@@ -188,7 +184,6 @@ function openQuestion(now) {
   game.rejected = null;
   game.hinted = false;
   game.deadline = now + raceRules.timeLimit * 1000;
-  setPressure(0);
   const problem = game.problems[game.turn];
   const station = Math.floor(game.turn / raceRules.stationSize) + 1;
   const sequence = game.turn % raceRules.stationSize + 1;
@@ -238,7 +233,6 @@ function answer(value, button) {
 
 function settle(kind, chosen, now) {
   if (game.phase !== "question") return;
-  updatePressure(now);
   game.phase = "feedback";
   const problem = game.problems[game.turn];
   game.streak = kind === "first" ? game.streak + 1 : 0;
@@ -285,7 +279,7 @@ function settle(kind, chosen, now) {
   }
   if (showMethod) {
     game.phase = "review";
-    setPressure(0);
+    showRivalStatus(-1);
     status("看完讲解再继续");
     ui.nextQuestion.hidden = false;
     showQuizOnSmallScreen();
@@ -325,14 +319,13 @@ function paintTrack(now) {
     projectMarker(rider.start, startPosition);
     projectMarker(rider.finish, finishPosition);
     const racing = game.phase !== "finished" && !game.ranking.includes(index);
-    const sprinting = racing && (index === 0 ? boostActive : game.pressure > 0 || game.sprints[index - 1] > 0);
+    const sprinting = racing && (index === 0 ? boostActive : game.sprints[index - 1] > 0);
     if (index > 0) {
       const laneState = String(sprinting);
       if (rider.lane.dataset.chasing !== laneState) rider.lane.dataset.chasing = laneState;
       if (racing) {
         const sprintLabel = game.phase === "finishing" ? "冲线中" : "冲刺中";
-        const label = game.pressure ? "加速中" : sprinting ? sprintLabel : `${index + 1} 号`;
-        updateText(rider.tag, label);
+        updateText(rider.tag, sprinting ? sprintLabel : `${index + 1} 号`);
       }
     }
     const moving = racing && !reducedMotion.matches;
@@ -350,7 +343,6 @@ function revealFinish() {
   const distanceForLast = game.finish - Math.min(...game.distances);
   // A long gap uses the same faster playback for all four runners during the finish.
   game.finishPace = Math.max(2.6, distanceForLast / 25);
-  setPressure(0);
   setFeedback(`${game.problems.length} 题完成，最后冲线！`, "good");
 }
 
@@ -377,13 +369,16 @@ function runFrame(now, token) {
   const dt = Math.max(0, Math.min((now - game.lastFrame) / 1000, 0.06));
   game.lastFrame = now;
   game.elapsed += dt;
-  if (game.phase === "question") updatePressure(now);
   const speeds = raceRules.speeds(game.elapsed, difficult);
   const closing = game.phase === "finishing";
   game.sprints = closing
     ? raceRules.finishSprints(game.distances, game.rivals, game.ranking, game.finish)
-    : raceRules.rivalSprints(game.elapsed, game.distances, game.rivals, game.ranking);
-  for (const [index, gain] of game.sprints.entries()) speeds[index + 1] += gain + game.pressure;
+    : raceRules.rivalSprints(game.elapsed, game.distances, game.rivals);
+  for (const [index, gain] of game.sprints.entries()) {
+    const lane = index + 1;
+    const gap = game.distances[0] - game.distances[lane];
+    speeds[lane] += gain + (closing ? 0 : raceRules.rivalPace(gap));
+  }
   const boostActive = now < game.boostUntil;
   if (boostActive) speeds[0] += game.boost;
   const steps = speeds.map(speed => speed * dt * (closing ? game.finishPace : 1));
@@ -411,12 +406,12 @@ function runFrame(now, token) {
 
   if (!ui.gate.hidden && now >= game.gateUntil) ui.gate.hidden = true;
   const chasing = game.sprints.findIndex(gain => gain > 0);
+  showRivalStatus(chasing);
   if (game.overtake && now < game.overtake.until) status(`${riders[game.overtake.lane].hamster.name}反超了！`, true);
   else if (game.phase === "finishing") {
     status(closing && chasing !== -1 ? `${riders[chasing + 1].hamster.name}最后冲刺！` : "最后冲线", true);
   }
   else if (boostActive) status(`加速 +${game.boost} 米/秒`, true);
-  else if (game.pressure) status(`对手加速 +${game.pressure}`, true);
   else if (chasing !== -1) status(`${riders[chasing + 1].hamster.name}开始追赶`, true);
   else status("比赛进行中");
 

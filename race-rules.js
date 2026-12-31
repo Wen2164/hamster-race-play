@@ -4,7 +4,6 @@ const raceRules = (() => {
   const stationSize = 10;
   const stationCount = 2;
   const timeLimit = 15;
-  const pressureInterval = 3;
   const roster = [
     { name: "小六", fur: "#cf945e", light: "#f5c181", belly: "#fff2d6", outline: "#704c3c", bib: "#d67551", tint: "#fff0d8" },
     { name: "小七", fur: "#ece1d7", light: "#fff7ef", belly: "#fff9f2", outline: "#886e70", bib: "#648ac6", tint: "#eaf3ff" },
@@ -164,11 +163,6 @@ const raceRules = (() => {
     return 0;
   }
 
-  function opponentPressure(secondsLeft) {
-    const remaining = Math.min(timeLimit, Math.max(0, secondsLeft));
-    return Math.floor((timeLimit - remaining) / pressureInterval);
-  }
-
   function speeds(elapsed, difficult) {
     const level = difficult ? 0.08 : 0;
     return [4.7, 4.99 + level + Math.sin(elapsed * 1.13) * 0.18,
@@ -176,9 +170,14 @@ const raceRules = (() => {
       4.65 + level + Math.sin(elapsed * 0.93 + 1.9) * 0.18];
   }
 
+  function rivalPace(gap) {
+    if (gap > 1.8) return Math.min(5, (gap - 1.8) * 0.78);
+    return -Math.min(1.25, Math.max(0, -gap - 2) * 0.32);
+  }
+
   function createRivals(random = Math.random) {
     return roster.slice(1).map((_, index) => ({
-      checkAt: 3.6 + index * 1.2 + random() * 1.3,
+      checkAt: 0.9 + index * 0.45 + random() * 1.6,
       until: 0,
       gain: 0,
       wasBehind: false,
@@ -187,18 +186,18 @@ const raceRules = (() => {
     }));
   }
 
-  function rivalSprints(elapsed, distances, rivals, ranking, random = Math.random) {
+  function rivalSprints(elapsed, distances, rivals, random = Math.random) {
     return rivals.map((rival, index) => {
-      const lane = index + 1;
-      if (ranking.includes(lane)) return 0;
       if (elapsed >= rival.checkAt) {
-        const gap = distances[0] - distances[lane];
-        if (gap >= 0.6 && gap <= 13 && random() < 0.72) {
-          rival.gain = 2.15 + random() * 0.45;
-          rival.until = elapsed + 2.7 + random() * 0.7;
-          rival.checkAt = rival.until + 4.5 + random() * 3.6;
+        const gap = distances[0] - distances[index + 1];
+        const behind = Math.max(0, gap);
+        const chance = Math.min(0.88, 0.36 + behind * 0.075);
+        if (gap >= -1.8 && random() < chance) {
+          rival.gain = 1.6 + random() * 2.25 + Math.min(1.45, behind * 0.24);
+          rival.until = elapsed + 1.7 + random() * 1.7;
+          rival.checkAt = rival.until + 1.5 + random() * 2.8;
         } else {
-          rival.checkAt = elapsed + 2 + random() * 2.4;
+          rival.checkAt = elapsed + 0.65 + random() * 1.65;
         }
       }
       return elapsed < rival.until ? rival.gain : 0;
@@ -221,6 +220,6 @@ const raceRules = (() => {
       .map(item => item.index);
   }
 
-  return { stationSize, stationCount, timeLimit, pressureInterval, roster, questions, practiceQuestions, boostFor,
-    opponentPressure, speeds, createRivals, rivalSprints, finishSprints, finishOrder };
+  return { stationSize, stationCount, timeLimit, roster, questions, practiceQuestions, boostFor,
+    speeds, rivalPace, createRivals, rivalSprints, finishSprints, finishOrder };
 })();

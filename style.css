@@ -488,7 +488,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 }
 .lane[data-chasing="true"] .lane-label small { color: #ffe391; }
 
-.opponent-pressure {
+.rival-status {
   min-height: 1.35rem;
   margin: 0.24rem 0 0;
   color: var(--quiet);
@@ -496,7 +496,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   font-weight: 650;
   line-height: 1.38;
 }
-.opponent-pressure[data-active="true"] {
+.rival-status[data-active="true"] {
   color: #9b422f;
   font-weight: 850;
 }
