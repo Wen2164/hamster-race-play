@@ -4,7 +4,7 @@ const raceRules = (() => {
   const stationSize = 10;
   const stationCount = 2;
   const timeLimit = 15;
-  const pressureInterval = 5;
+  const pressureInterval = 3;
   const roster = [
     { name: "小六", fur: "#cf945e", light: "#f5c181", belly: "#fff2d6", outline: "#704c3c", bib: "#d67551", tint: "#fff0d8" },
     { name: "小七", fur: "#ece1d7", light: "#fff7ef", belly: "#fff9f2", outline: "#886e70", bib: "#648ac6", tint: "#eaf3ff" },
@@ -184,6 +184,8 @@ const raceRules = (() => {
       until: 0,
       gain: 0,
       wasBehind: false,
+      sprintDistance: 6 + random() * 8,
+      sprintGain: 1.25 + random() * 1.35,
     }));
   }
 
@@ -205,6 +207,14 @@ const raceRules = (() => {
     });
   }
 
+  function finishSprints(distances, rivals, ranking, finishDistance) {
+    return rivals.map((rival, index) => {
+      const lane = index + 1;
+      const remaining = finishDistance - distances[lane];
+      return !ranking.includes(lane) && remaining <= rival.sprintDistance ? rival.sprintGain : 0;
+    });
+  }
+
   function finishOrder(distances, steps, finishDistance) {
     return distances.map((distance, index) => ({
       index, crossing: steps[index] > 0 ? (finishDistance - distance) / steps[index] : Infinity,
@@ -213,6 +223,6 @@ const raceRules = (() => {
       .map(item => item.index);
   }
 
-  return { stationSize, stationCount, timeLimit, roster, questions, practiceQuestions, boostFor,
-    opponentPressure, speeds, createRivals, rivalSprints, finishOrder };
+  return { stationSize, stationCount, timeLimit, pressureInterval, roster, questions, practiceQuestions, boostFor,
+    opponentPressure, speeds, createRivals, rivalSprints, finishSprints, finishOrder };
 })();

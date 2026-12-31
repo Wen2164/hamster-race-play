@@ -156,7 +156,7 @@ function clock(remaining) {
 function setPressure(gain) {
   game.pressure = gain;
   ui.pressure.dataset.active = String(gain > 0);
-  updateText(ui.pressure, gain ? `三只对手 +${gain} 米/秒` : "每 5 秒没答对，三只对手就加速一次。");
+  updateText(ui.pressure, gain ? `三只对手 +${gain} 米/秒` : `每 ${raceRules.pressureInterval} 秒没答对，对手就加速一次。`);
 }
 
 function updatePressure(now) {
@@ -330,7 +330,8 @@ function paintTrack(now) {
       const laneState = String(sprinting);
       if (rider.lane.dataset.chasing !== laneState) rider.lane.dataset.chasing = laneState;
       if (racing) {
-        const label = game.pressure ? "加速中" : sprinting ? "冲刺中" : `${index + 1} 号`;
+        const sprintLabel = game.phase === "finishing" ? "冲线中" : "冲刺中";
+        const label = game.pressure ? "加速中" : sprinting ? sprintLabel : `${index + 1} 号`;
         updateText(rider.tag, label);
       }
     }
@@ -378,11 +379,13 @@ function runFrame(now, token) {
   game.elapsed += dt;
   if (game.phase === "question") updatePressure(now);
   const speeds = raceRules.speeds(game.elapsed, difficult);
-  game.sprints = raceRules.rivalSprints(game.elapsed, game.distances, game.rivals, game.ranking);
+  const closing = game.phase === "finishing";
+  game.sprints = closing
+    ? raceRules.finishSprints(game.distances, game.rivals, game.ranking, game.finish)
+    : raceRules.rivalSprints(game.elapsed, game.distances, game.rivals, game.ranking);
   for (const [index, gain] of game.sprints.entries()) speeds[index + 1] += gain + game.pressure;
   const boostActive = now < game.boostUntil;
   if (boostActive) speeds[0] += game.boost;
-  const closing = game.phase === "finishing";
   const steps = speeds.map(speed => speed * dt * (closing ? game.finishPace : 1));
   if (closing) {
     const crossings = raceRules.finishOrder(game.distances, steps, game.finish);
@@ -409,7 +412,9 @@ function runFrame(now, token) {
   if (!ui.gate.hidden && now >= game.gateUntil) ui.gate.hidden = true;
   const chasing = game.sprints.findIndex(gain => gain > 0);
   if (game.overtake && now < game.overtake.until) status(`${riders[game.overtake.lane].hamster.name}反超了！`, true);
-  else if (game.phase === "finishing") status("最后冲线", true);
+  else if (game.phase === "finishing") {
+    status(closing && chasing !== -1 ? `${riders[chasing + 1].hamster.name}最后冲刺！` : "最后冲线", true);
+  }
   else if (boostActive) status(`加速 +${game.boost} 米/秒`, true);
   else if (game.pressure) status(`对手加速 +${game.pressure}`, true);
   else if (chasing !== -1) status(`${riders[chasing + 1].hamster.name}开始追赶`, true);
