@@ -1,23 +1,24 @@
+export const countIn = 3;
 const switchBeats = 3;
 const songs = [
   {
     id: "coast", title: "海岸慢拍", bpm: 64, duration: 34,
-    file: "assets/coast-slow.mp3", firstBeat: 2, phase: -.024,
+    file: "assets/coast-slow-intro.mp3", firstBeat: 2, phase: -.024,
     patterns: [[0, 1], [0, 2], [0, 1, 2], [0, 2]]
   },
   {
     id: "tape", title: "午后磁带", bpm: 76, duration: 34,
-    file: "assets/afternoon-tape.mp3", firstBeat: 5, phase: -.026,
+    file: "assets/afternoon-tape-intro.mp3", firstBeat: 5, phase: -.026,
     patterns: [[0, 1, 2], [0, 2], [0, 1], [0, 1, 3]]
   },
   {
     id: "moon", title: "月光散步", bpm: 88, duration: 34,
-    file: "assets/moonlight-walk.mp3", firstBeat: 2, phase: -.028,
+    file: "assets/moonlight-walk-intro.mp3", firstBeat: 2, phase: -.028,
     patterns: [[0, 1], [0, 1, 2], [0, 1, 3], [0, 2, 3]]
   },
   {
     id: "neon-slow", title: "霓虹脉冲", bpm: 90, duration: 42.62,
-    file: "assets/neon-pulse-slow.mp3", firstBeat: 2, phase: -.052,
+    file: "assets/neon-pulse-slow-intro.mp3", firstBeat: 2, phase: -.052,
     patterns: [[0, 1, 2], [0, 2], [0, 1, 2, 3], [0, 1, 3]]
   }
 ];

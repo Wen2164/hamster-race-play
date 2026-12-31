@@ -1,4 +1,4 @@
-import { tracks } from "./track.mjs?v=5";
+import { countIn, tracks } from "./track.mjs?v=6";
 import { MouthSensors, fitSoundProfile, isSoundProfile } from "./sensors.mjs?v=4";
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +14,8 @@ const keyLanes = { KeyF: "lip", KeyJ: "click" };
 const trackChoiceKey = "koupai.trackChoice";
 const soundProfileKey = "koupai.soundProfile.v4";
 const inWechat = /MicroMessenger/i.test(navigator.userAgent);
-const countIn = 3;
+const AudioEngine = window.AudioContext || window.webkitAudioContext;
+const trackAudio = $("track-audio");
 const goodWindow = .155;
 const perfectWindow = .078;
 const missWindow = goodWindow + .17;
@@ -51,6 +52,7 @@ let session = null;
 let audio, trackGain, source;
 let origin = 0;
 let elapsedAtPause = 0;
+let resuming = false;
 let launch = 0;
 let frame = 0;
 let lastProgress = 0;
@@ -58,7 +60,6 @@ const flashes = {};
 
 function initAudio() {
   if (!audio) {
-    const AudioEngine = window.AudioContext || window.webkitAudioContext;
     if (!AudioEngine) throw new DOMException("Web Audio unavailable", "NotSupportedError");
     audio = new AudioEngine({ latencyHint: "interactive" });
     trackGain = audio.createGain();
@@ -94,6 +95,23 @@ function audibleClock(performanceTime = performance.now()) {
     (performanceTime - performance.now()) / 1000;
 }
 
+function songElapsed(performanceTime = performance.now()) {
+  if (!session.native) return audibleClock(performanceTime) - origin;
+  const elapsed = trackAudio.currentTime - countIn;
+  if (trackAudio.paused || trackAudio.seeking || trackAudio.readyState < 3) return elapsed;
+  return elapsed + (performanceTime - performance.now()) * trackAudio.playbackRate / 1000;
+}
+
+function playTrackAudio() {
+  // Call play in the tap handler, before waiting for the network or the audio clock.
+  const playing = trackAudio.play();
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("配乐载入超时")), 12000);
+  });
+  return Promise.race([playing, limit]).finally(() => clearTimeout(timer));
+}
+
 function stopSource() {
   if (!source) return;
   source.stop();
@@ -101,15 +119,21 @@ function stopSource() {
   source = null;
 }
 
+function stopPlayback() {
+  if (!trackAudio.paused) trackAudio.pause();
+  stopSource();
+}
+
 function scheduleTrack(buffer, from) {
   stopSource();
   const availableAt = audio.currentTime + .045;
   origin = availableAt - from;
-  if (!buffer || from >= buffer.duration) return;
+  const offsetInFile = Math.max(0, from + countIn);
+  if (offsetInFile >= buffer.duration) return;
   source = audio.createBufferSource();
   source.buffer = buffer;
   source.connect(trackGain);
-  source.start(from < 0 ? origin : availableAt, Math.max(0, from));
+  source.start(availableAt, offsetInFile);
 }
 
 function setMode(next) {
@@ -140,7 +164,7 @@ function noteElement(lane) {
 
 function showIdle({ focusStart = true } = {}) {
   launch++;
-  stopSource();
+  stopPlayback();
   cancelAnimationFrame(frame);
   session = null;
   setMode("idle");
@@ -179,35 +203,52 @@ function say(message) {
   $("announcement").textContent = message;
 }
 
+function reportPlayback(message = "") {
+  const notice = $("playback-notice");
+  notice.textContent = message;
+  notice.hidden = !message;
+}
+
 async function startGame() {
-  if (["running", "countdown", "loading"].includes(mode)) return;
+  if (trackSelect.disabled) return;
   const track = currentTrack;
+  const native = inWechat || !AudioEngine;
   const request = ++launch;
+  reportPlayback();
   notesLayer.replaceChildren();
   setMode("loading");
-  let buffer;
+  let buffer, duration;
   try {
-    const context = initAudio();
-    await context.resume();
-    buffer = await getTrack(track);
+    if (native) {
+      trackAudio.src = track.file;
+      trackAudio.muted = muted;
+      await playTrackAudio();
+      duration = trackAudio.duration - countIn;
+    } else {
+      const context = initAudio();
+      await context.resume();
+      buffer = await getTrack(track);
+      duration = buffer.duration - countIn;
+    }
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error("配乐时长无效");
   } catch (error) {
     if (request !== launch) return;
     showIdle();
-    const message = error.name === "NotSupportedError"
-      ? "当前浏览器不能播放关卡配乐。请从浏览器菜单换用 Safari 或其他浏览器打开。"
+    const message = native
+      ? "配乐未能播放。请再点一次开始游戏，或从菜单在浏览器打开。"
       : "配乐载入失败。请检查连接后，再点开始游戏。";
-    updateDeviceMessage(message, true);
+    reportPlayback(message);
     return;
   }
   if (request !== launch) return;
   session = {
-    track,
+    track, native, duration,
     notes: track.chart.map((note) => ({ ...note, result: null, element: null })),
     buffer, score: 0, combo: 0, maxCombo: 0, perfect: 0, good: 0, miss: 0
   };
   updateStats();
   updateProgress(0);
-  scheduleTrack(buffer, -countIn);
+  if (!native) scheduleTrack(buffer, -countIn);
   setMode("countdown");
   $("board-message").textContent = String(countIn);
   if (document.hidden) {
@@ -219,28 +260,41 @@ async function startGame() {
 
 function pauseGame() {
   if (!["running", "countdown"].includes(mode)) return;
-  elapsedAtPause = Math.max(-countIn, audibleClock() - origin);
-  stopSource();
+  elapsedAtPause = Math.max(-countIn, songElapsed());
   cancelAnimationFrame(frame);
   setMode("paused");
+  stopPlayback();
   say("已暂停");
   $("resume").focus({ preventScroll: true });
 }
 
 async function resumeGame() {
-  if (mode !== "paused") return;
-  await audio.resume();
-  if (mode !== "paused") return;
-  scheduleTrack(session.buffer, elapsedAtPause);
-  setMode(elapsedAtPause < 0 ? "countdown" : "running");
-  frame = requestAnimationFrame(tick);
+  if (mode !== "paused" || resuming) return;
+  const round = session;
+  resuming = true;
+  try {
+    if (round.native) await playTrackAudio();
+    else await audio.resume();
+    if (mode !== "paused" || session !== round) return;
+    if (!round.native) scheduleTrack(round.buffer, elapsedAtPause);
+    setMode(elapsedAtPause < 0 ? "countdown" : "running");
+    if (document.hidden) pauseGame();
+    else frame = requestAnimationFrame(tick);
+  } catch {
+    if (session === round && mode === "paused") {
+      stopPlayback();
+      $("board-message").textContent = "配乐未恢复，请再点继续游戏";
+    }
+  } finally {
+    resuming = false;
+  }
 }
 
 function finishGame() {
-  stopSource();
   cancelAnimationFrame(frame);
   notesLayer.replaceChildren();
   setMode("results");
+  stopPlayback();
   updateProgress(1);
   if (session.score > best) {
     best = session.score;
@@ -257,10 +311,10 @@ function finishGame() {
 
 function tick() {
   if (!["countdown", "running"].includes(mode)) return;
-  const elapsed = audibleClock() - origin;
-  const duration = session.buffer.duration;
+  const elapsed = songElapsed();
+  const { duration } = session;
   const { lookAhead } = session.track;
-  if (elapsed >= duration) {
+  if (elapsed >= duration || (session.native && trackAudio.ended)) {
     finishGame();
     return;
   }
@@ -331,7 +385,7 @@ function act(lane, at = performance.now(), mouth = false) {
     return;
   }
   if (mode !== "running" && mode !== "countdown") return;
-  const elapsed = audibleClock(at - (mouth ? offset : 0)) - origin;
+  const elapsed = songElapsed(at - (mouth ? offset : 0));
   const note = session.notes.find((candidate) =>
     candidate.lane === lane && !candidate.result && Math.abs(candidate.time - elapsed) <= goodWindow
   );
@@ -497,7 +551,8 @@ function updateSettings() {
   $("sound-toggle").setAttribute("aria-pressed", String(muted));
   const soundLabel = muted ? "配乐关闭" : "配乐开启";
   $("sound-toggle").setAttribute("aria-label", soundLabel);
-  $("sound-label").textContent = soundLabel;
+  $("sound-label").textContent = muted ? "配乐关" : "配乐开";
+  trackAudio.muted = muted;
 }
 
 $("start").addEventListener("click", startGame);
@@ -510,6 +565,7 @@ trackSelect.addEventListener("change", () => {
   best = readNumber(bestKey(next), 0, 0, next.chart.length * 1000);
   try { localStorage.setItem(trackChoiceKey, next.id); } catch { /* optional storage */ }
   updateTrackDetails();
+  reportPlayback();
   showIdle({ focusStart: false });
 });
 $("practice").addEventListener("click", () => {
@@ -534,6 +590,14 @@ $("sound-toggle").addEventListener("click", () => {
   if (trackGain) trackGain.gain.setTargetAtTime(muted ? 0 : .72, audio.currentTime, .015);
   saveNumber("muted", Number(muted));
   updateSettings();
+});
+trackAudio.addEventListener("pause", () => {
+  if (session?.native && trackAudio.paused && !trackAudio.ended) pauseGame();
+});
+trackAudio.addEventListener("error", () => {
+  if (!session?.native || !["countdown", "running", "paused"].includes(mode)) return;
+  showIdle();
+  reportPlayback("配乐播放中断。可以重新点开始游戏。");
 });
 $("sensitivity").addEventListener("input", (event) => {
   sensitivity = Number(event.target.value);
@@ -571,7 +635,8 @@ document.addEventListener("keydown", (event) => {
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
 window.addEventListener("pagehide", () => {
-  pauseGame();
+  if (mode === "loading") showIdle({ focusStart: false });
+  else pauseGame();
   sensors.stop();
   refreshDevices();
   updateDeviceMessage("音频仅在本机处理");

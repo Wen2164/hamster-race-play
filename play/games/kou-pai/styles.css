@@ -48,6 +48,7 @@ nav { display: flex; align-items: center; gap: 16px; }
 .intro h1 span { color: var(--accent); }
 .intro h1 b { color: var(--accent); font-size: .83em; }
 .intro p { color: #b7aec8; font-size: 14px; line-height: 1.75; margin-top: 11px; }
+.intro .playback-notice { color: #fec1c9; }
 .intro .input-notice { display: none; color: #fec1c9; }
 .best { display: flex; align-items: center; gap: 11px; border: 1px solid #3b304c; border-radius: 13px; padding: 9px 13px; background: #1d182a; }
 .best-icon { display: grid; place-items: center; width: 31px; height: 31px; color: var(--accent); background: #32264b; border-radius: 8px; font-size: 17px; }
@@ -242,8 +243,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 @media (max-width: 470px) {
   nav { gap: 3px; }
   nav .quiet-button { padding-inline: 6px; }
-  #sound-label { display: none; }
-  #sound-toggle { min-width: 35px; }
+  .sound-icon { display: none; }
+  #sound-label { font-size: 11px; }
   .track-art { display: none; }
   .track p { font-size: 10px; }
 }

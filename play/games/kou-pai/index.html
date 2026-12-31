@@ -11,7 +11,7 @@
   <meta property="og:description" content="张合嘴发一声「啵」，弹舌发一声「嗒」。跟着音符打拍。">
   <meta property="og:url" content="https://wen2164.github.io/hamster-race-play/play/games/kou-pai/">
   <title>口拍 · 嘴巴打节拍</title>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <header class="site-header">
@@ -31,6 +31,7 @@
       <div>
         <h1>嘴巴打<span>节拍</span><b>。</b></h1>
         <p>张合嘴发「啵」，弹舌发「嗒」。跟着慢拍，等空拍过后再换动作。</p>
+        <p id="playback-notice" class="playback-notice" role="status" hidden></p>
         <p id="input-notice" class="input-notice" role="status" hidden></p>
       </div>
       <div class="best"><span class="best-icon" aria-hidden="true">✦</span><div><span>曲目最高分</span><strong id="best-score">000000</strong></div></div>
@@ -143,6 +144,7 @@
     <p class="dialog-copy">发声经常判得偏晚时调高，偏早时调低。</p>
     <form method="dialog"><button class="primary-button">完成</button></form>
   </dialog>
-  <script type="module" src="game.mjs?v=5"></script>
+  <audio id="track-audio" preload="none"></audio>
+  <script type="module" src="game.mjs?v=6"></script>
 </body>
 </html>
