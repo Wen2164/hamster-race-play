@@ -1,11 +1,11 @@
-import { pets } from "./lessons.js?v=ca3ccd7cf997";
-import { units, words } from "./curriculum.js?v=ca3ccd7cf997";
-import { scenes } from "./scenes.js?v=ca3ccd7cf997";
-import { freeChatReply } from "./free-chat.js?v=ca3ccd7cf997";
-import { checkInStreak, dateBefore, dateKey, dayNumber, planRewards, planSizes, shopItems } from "./collection.js?v=ca3ccd7cf997";
-import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=ca3ccd7cf997";
-import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=ca3ccd7cf997";
-import { createPetLife, petMotionImage } from "./pet-life.js?v=ca3ccd7cf997";
+import { pets } from "./lessons.js?v=ed7591600b20";
+import { units, words } from "./curriculum.js?v=ed7591600b20";
+import { scenes } from "./scenes.js?v=ed7591600b20";
+import { freeChatReply } from "./free-chat.js?v=ed7591600b20";
+import { checkInStreak, dateBefore, dateKey, dayNumber, planRewards, planSizes, shopItems } from "./collection.js?v=ed7591600b20";
+import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=ed7591600b20";
+import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=ed7591600b20";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=ed7591600b20";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -100,6 +100,7 @@ let mode = "dialogue";
 let exampleIndex = 0;
 let dialogueLine = scenes.find(scene => scene.id === state.scene).lines.findIndex(([speaker]) => speaker === 0);
 let freeChatHistory = [];
+let freeChatProblem = "";
 let quiz = null;
 let micStatus = "idle";
 let micSession;
@@ -377,7 +378,7 @@ function voicePanel(word) {
         ${audioButton(`dialogue-${scene.id}-${dialogueLine}`, "听我的台词", "text-button")}
         ${audioButton(`dialogue-${scene.id}-${dialogueLine}-slow`, "慢速", "text-button")}
       </div>
-      ${petIndex > dialogueLine ? `<div class="dialogue-pet-line ${dialogueDoneToday(scene, dialogueLine) ? "" : "pending"}">${dialogueDoneToday(scene, dialogueLine) ? `<small>${escapeText(sceneRole(scene, 1))}接话</small><strong lang="en">${escapeText(petLine[1])}</strong><p>${escapeText(petLine[2])}</p>${audioButton(`dialogue-${scene.id}-${petIndex}`, "听宠物回应", "text-button")}` : `<small>你说完这一句，${petLabel(currentPet())}就会接话。</small>`}</div>` : ""}
+      ${petIndex > dialogueLine ? `<div class="dialogue-pet-line ${dialogueDoneToday(scene, dialogueLine) ? "" : "pending"}">${dialogueDoneToday(scene, dialogueLine) ? `<small>${escapeText(sceneRole(scene, 1))}接话</small><strong lang="en">${escapeText(petLine[1])}</strong><p>${escapeText(petLine[2])}</p>${audioButton(`dialogue-${scene.id}-${petIndex}`, "听宠物回应原音", "text-button")}` : `<small>你说完这一句，${petLabel(currentPet())}就会接话。</small>${audioButton(`dialogue-${scene.id}-${petIndex}`, "先听宠物回应原音", "text-button")}`}</div>` : ""}
     </div>` : `
     <div class="examples" aria-label="例句选择">
       ${word.examples.map((_, i) => `<button data-action="example" data-arg="${i}" class="${i === exampleIndex ? "chosen" : ""}" aria-pressed="${i === exampleIndex}">例句 ${i + 1}</button>`).join("")}
@@ -392,7 +393,7 @@ function voicePanel(word) {
       ${word.sources ? `<details class="example-credit"><summary>例句出处</summary><a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][0][0]}" target="_blank" rel="noopener noreferrer">原句 · ${escapeText(word.sources[exampleIndex][0][1])}</a> · <a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][1][0]}" target="_blank" rel="noopener noreferrer">译文 · ${escapeText(word.sources[exampleIndex][1][1])}</a></details>` : ""}
     </div>`}
     <section id="voice-model" class="voice-model-panel" data-phase="${model.phase}" aria-label="语音模型状态">${voiceModelContents(model)}</section>
-    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "可以开始读了，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : mode === "dialogue" ? "听示范，然后读出这一句对话。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
+    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "可以开始读了，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : mode === "dialogue" ? "听原音提示，再回应宠物。" : "听示范，然后读出完整例句。")}</span>${mode === "dialogue" && micStatus === "idle" ? audioButton(`dialogue-${scene.id}-${dialogueLine}`, "播放台词原音提示", "text-button") : ""}${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
     ${micStatus === "recording" && micSession?.meter ? `<div class="mic-input" data-detected="false"><span>麦克风输入</span><span class="mic-level" aria-hidden="true"><i></i></span><small>等待声音</small></div>` : ""}
     ${button(label, action, "", "primary full mic-button" + className)}
     ${voiceFeedback(exercise.singleWord)}
@@ -420,8 +421,11 @@ function freeChatPanel() {
     </div>`).join("")}</div>
     <section id="voice-model" class="voice-model-panel" data-phase="${model.phase}" aria-label="语音模型状态">${voiceModelContents(model)}</section>
     ${button(`${icon("mic")} ${label}`, action, "", "primary full mic-button")}
+    ${micStatus === "recording" && micSession?.meter ? `<div class="mic-input" data-detected="false"><span>麦克风输入</span><span class="mic-level" aria-hidden="true"><i></i></span><small>等待声音</small></div>` : ""}
+    ${freeChatProblem ? `<div class="speech-result mic-problem" role="alert">${escapeText(freeChatProblem)}</div>` : ""}
     <form id="free-chat-form" class="free-chat-form"><label for="free-chat-input">也可以输入英语</label><div><input id="free-chat-input" name="message" type="text" maxlength="160" autocomplete="off" placeholder="例如：What do you like to eat?"><button type="submit" class="secondary">发送</button></div></form>
     <small class="privacy-tip">支持常见日常话题；听不懂时会请你换种说法。自由对话不计入每日计划。语音在本机识别。</small>
+    ${inWeChat ? `<small class="wechat-voice-help">${weChatVoiceHelp}</small>` : ""}
   </div>`;
 }
 
@@ -439,6 +443,7 @@ function speakFreeReply(text) {
 function sendFreeChat(message) {
   const text = message.trim().slice(0, 160);
   if (!text) return;
+  freeChatProblem = "";
   const reply = freeChatReply(text, petName(currentPet()));
   freeChatHistory.push({ role: "user", en: text }, { role: "pet", ...reply });
   if (freeChatHistory.length > 20) freeChatHistory = freeChatHistory.slice(-20);
@@ -890,7 +895,7 @@ async function record() {
   const exercise = free ? null : voiceExercise(currentWord());
   if (!canCaptureVoice()) {
     const message = inWeChat ? weChatVoiceHelp : "当前浏览器无法录音。请用 Safari、Chrome 或 Edge 打开此试玩页。";
-    if (free) showToast(message, "info");
+    if (free) freeChatProblem = message;
     else speechResult = { message };
     render();
     return;
@@ -900,6 +905,7 @@ async function record() {
   const pet = state.pet;
   micSession = session;
   speechResult = null;
+  freeChatProblem = "";
   micStatus = "requesting";
   render();
   const onStop = async transcription => {
@@ -929,8 +935,8 @@ async function record() {
     if (free) {
       if (chatText) sendFreeChat(chatText);
       else {
+        freeChatProblem = chatProblem;
         render();
-        showToast(chatProblem, "info");
       }
       return;
     }
@@ -951,7 +957,7 @@ async function record() {
     if (controller.signal.aborted) return;
     micStatus = "idle";
     micSession = undefined;
-    if (free) showToast(microphoneMessage(error), "info");
+    if (free) freeChatProblem = microphoneMessage(error);
     else speechResult = { message: microphoneMessage(error) };
     render();
   }

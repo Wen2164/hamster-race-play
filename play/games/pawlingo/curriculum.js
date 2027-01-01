@@ -1,5 +1,5 @@
-import { words as starterWords, units as starterUnits } from "./lessons.js?v=ca3ccd7cf997";
-import { expandedWords } from "./expanded-words.js?v=ca3ccd7cf997";
+import { words as starterWords, units as starterUnits } from "./lessons.js?v=ed7591600b20";
+import { expandedWords } from "./expanded-words.js?v=ed7591600b20";
 
 export const units = [
   ...starterUnits,

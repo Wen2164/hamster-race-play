@@ -3,10 +3,11 @@ const OfflineContextClass = globalThis.OfflineAudioContext ?? globalThis.webkitO
 const workletUrl = new URL("./mic-worklet.js", import.meta.url);
 workletUrl.search = new URL(import.meta.url).search;
 const workletAvailable = Boolean(AudioContextClass && globalThis.AudioWorkletNode);
+const scriptProcessorAvailable = Boolean(AudioContextClass?.prototype?.createScriptProcessor);
 const recorderAvailable = Boolean(globalThis.MediaRecorder && OfflineContextClass);
 
 export function canCaptureMicrophone() {
-  return window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia) && (workletAvailable || recorderAvailable);
+  return window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia) && (workletAvailable || scriptProcessorAvailable || recorderAvailable);
 }
 
 function withTimeout(promise, milliseconds, message) {
@@ -81,6 +82,46 @@ async function startPcm(context, stream, onLevel) {
       node.port.close();
       source.disconnect();
       node.disconnect();
+    },
+  };
+}
+
+async function startScriptProcessor(context, stream, onLevel) {
+  if (!context?.createScriptProcessor) throw new Error("浏览器无法采集麦克风音频。");
+  await withTimeout(context.resume(), 1200, "浏览器未能唤醒麦克风。");
+  const source = context.createMediaStreamSource(stream);
+  const processor = context.createScriptProcessor(2048, 1, 1);
+  const silent = context.createGain();
+  silent.gain.value = 0;
+  const buffers = [];
+  let frameCount = 0;
+  processor.onaudioprocess = event => {
+    const samples = new Float32Array(event.inputBuffer.getChannelData(0));
+    buffers.push(samples);
+    frameCount += samples.length;
+    onLevel(rms(samples));
+  };
+  source.connect(processor);
+  processor.connect(silent);
+  silent.connect(context.destination);
+  return {
+    meter: true,
+    async finish() {
+      // Let the final audio callback arrive before disconnecting the graph.
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const samples = new Float32Array(frameCount);
+      let offset = 0;
+      for (const block of buffers) {
+        samples.set(block, offset);
+        offset += block.length;
+      }
+      return { samples, sampleRate: context.sampleRate };
+    },
+    dispose() {
+      processor.onaudioprocess = null;
+      source.disconnect();
+      processor.disconnect();
+      silent.disconnect();
     },
   };
 }
@@ -162,33 +203,36 @@ export async function captureMicrophone(onFinish, signal, onLevel) {
     stopped = true;
     release();
   };
-  const stop = () => {
+  const stop = reason => {
     if (stopped) return;
     stopped = true;
     clearTimeout(timer);
     const activeCapture = capture;
-    onFinish(Promise.resolve().then(() => activeCapture.finish()).finally(release));
+    onFinish((reason ? Promise.reject(reason) : Promise.resolve().then(() => activeCapture.finish())).finally(release));
   };
 
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, autoGainControl: true, noiseSuppression: false },
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (signal.aborted) return release();
 
     try {
       capture = await startPcm(context, stream, onLevel);
-    } catch (error) {
+    } catch (workletError) {
       if (signal.aborted) return release();
-      if (!recorderAvailable) throw error;
-      capture = startRecorder(context, stream, onLevel);
+      try {
+        capture = await startScriptProcessor(context, stream, onLevel);
+      } catch (processorError) {
+        if (signal.aborted) return release();
+        if (!recorderAvailable) throw processorError;
+        capture = startRecorder(context, stream, onLevel);
+      }
     }
     if (signal.aborted) return release();
 
-    timer = setTimeout(stop, 20000);
-    stream.getAudioTracks().forEach(track => track.addEventListener("ended", stop, { once: true }));
-    return { stop, meter: capture.meter };
+    timer = setTimeout(() => stop(), 20000);
+    stream.getAudioTracks().forEach(track => track.addEventListener("ended", () => stop(new Error("麦克风连接中断了。请检查浏览器的麦克风权限后重试。")), { once: true }));
+    return { stop: () => stop(), meter: capture.meter };
   } catch (error) {
     release();
     throw error;
