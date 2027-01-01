@@ -1,5 +1,5 @@
-import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=ed7591600b20";
-import { prepareVoiceModel } from "./voice-model.js?v=ed7591600b20";
+import { canCaptureMicrophone, captureMicrophone, readPcm } from "./mic-capture.js?v=e3f5e04ca2ea";
+import { prepareVoiceModel } from "./voice-model.js?v=e3f5e04ca2ea";
 
 export const canCaptureVoice = canCaptureMicrophone;
 

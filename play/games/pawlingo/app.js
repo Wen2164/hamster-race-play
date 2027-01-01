@@ -1,11 +1,11 @@
-import { pets } from "./lessons.js?v=ed7591600b20";
-import { units, words } from "./curriculum.js?v=ed7591600b20";
-import { scenes } from "./scenes.js?v=ed7591600b20";
-import { freeChatReply } from "./free-chat.js?v=ed7591600b20";
-import { checkInStreak, dateBefore, dateKey, dayNumber, planRewards, planSizes, shopItems } from "./collection.js?v=ed7591600b20";
-import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=ed7591600b20";
-import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=ed7591600b20";
-import { createPetLife, petMotionImage } from "./pet-life.js?v=ed7591600b20";
+import { pets } from "./lessons.js?v=e3f5e04ca2ea";
+import { units, words } from "./curriculum.js?v=e3f5e04ca2ea";
+import { scenes } from "./scenes.js?v=e3f5e04ca2ea";
+import { freeChatReply } from "./free-chat.js?v=e3f5e04ca2ea";
+import { checkInStreak, dateBefore, dateKey, dayNumber, planRewards, planSizes, shopItems, unlockedByCheckIns } from "./collection.js?v=e3f5e04ca2ea";
+import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=e3f5e04ca2ea";
+import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=e3f5e04ca2ea";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=e3f5e04ca2ea";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -167,8 +167,10 @@ function todaysPlan() {
 }
 
 function itemArt(item, extra = "") {
-  const index = shopItems.indexOf(item);
-  return `<span class="pet-art item-art ${extra}" data-item="${item.id}" style="--col:${index % 3};--row:${Math.floor(index / 3)}" aria-hidden="true"><img src="assets/shop-items.webp" alt="" draggable="false"></span>`;
+  const frame = item.frame ?? ({ beret: 0, crown: 1, bow: 2, lamp: 3, cushion: 4, daisy: 5 })[item.id];
+  const columns = item.sheet ? 5 : 3;
+  const source = item.sheet ? `assets/${item.sheet}.png` : "assets/shop-items.webp";
+  return `<span class="pet-art item-art ${item.sheet ? "new-sheet" : ""} ${extra}" data-item="${item.id}" data-slot="${item.slot}" style="--col:${frame % columns};--row:${Math.floor(frame / columns)}" aria-hidden="true"><img src="${source}" alt="" draggable="false"></span>`;
 }
 
 function equipped(item, pet = currentPet()) {
@@ -604,6 +606,7 @@ function plan() {
 function shopProduct(item) {
   const owned = state.owned.includes(item.id);
   const active = equipped(item);
+  const locked = !owned && !unlockedByCheckIns(item, state.checkIns);
   const short = item.price - state.points;
   const actionLabel = active ? (item.kind === "wear" ? "换下" : "收起") :
     item.kind === "wear" ? "穿上" : "摆放";
@@ -613,15 +616,17 @@ function shopProduct(item) {
       ${owned ? `<span class="product-tag">${icon(active ? "check" : "box")} ${active ? "使用中" : "已拥有"}</span>` : ""}
     </div>
     <div class="product-info"><h3>${item.name}</h3>
-      ${owned ? button(actionLabel, "equip", item.id, "secondary product-button") :
+      ${owned ? button(actionLabel, "equip", item.id, "secondary product-button") : locked ?
+        `<button class="secondary product-button" disabled aria-label="${item.name}，第 ${item.unlockAt} 次打卡解锁">第 ${item.unlockAt} 次打卡解锁</button><small class="product-short">${item.price} 积分兑换</small>` :
         `<button class="secondary product-button" data-action="redeem" data-arg="${item.id}" aria-label="用 ${item.price} 积分兑换${item.name}${short > 0 ? `，还差 ${short} 积分` : ""}" ${short > 0 ? "disabled" : ""}>${icon("starcoin")} ${item.price} 积分兑换</button>${short > 0 ? `<small class="product-short">还差 ${short} 积分</small>` : ""}`}
     </div>
   </article>`;
 }
 
 function shop() {
+  const checkIns = new Set(state.checkIns).size;
   return `<section class="intro intro-secondary shop-intro">
-    <div><h1>积分商店</h1><p>完成每日对话计划后打卡：3 回合 +20、5 回合 +30、8 回合 +40 积分。商品兑换一次即可永久使用。</p></div>
+    <div><h1>积分商店</h1><p>完成每日对话计划后打卡：3 回合 +20、5 回合 +30、8 回合 +40 积分。累计打卡 ${checkIns} 次；新商品在前 5 次打卡中逐步解锁，兑换一次即可永久使用。</p></div>
     <a class="secondary" href="#home">${icon("home")} 回小屋看看</a>
   </section>
   <div class="shop-grid">${[
@@ -1049,6 +1054,7 @@ function setEquipment(item, on) {
     if (on) outfit[item.slot] = item.id;
     else delete outfit[item.slot];
   } else if (on) {
+    state.decor = state.decor.filter(id => shopItems.find(candidate => candidate.id === id)?.slot !== item.slot);
     state.decor.push(item.id);
   } else {
     state.decor = state.decor.filter(id => id !== item.id);
@@ -1060,7 +1066,7 @@ function updateItem(action, id) {
   if (!item) return;
   const owned = state.owned.includes(id);
   if (action === "redeem") {
-    if (owned || state.points < item.price) return;
+    if (owned || !unlockedByCheckIns(item, state.checkIns) || state.points < item.price) return;
     state.points -= item.price;
     state.owned.push(id);
     setEquipment(item, true);

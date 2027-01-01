@@ -1,4 +1,4 @@
-import { archiveBytes, fetchVoiceArchive, forgetVoiceArchive, modelUrl, readVoiceArchive, saveVoiceArchive, verifyVoiceArchive } from "./voice-archive.js?v=ed7591600b20";
+import { archiveBytes, fetchVoiceArchive, forgetVoiceArchive, modelUrl, readVoiceArchive, saveVoiceArchive, verifyVoiceArchive } from "./voice-archive.js?v=e3f5e04ca2ea";
 
 const engineUrl = new URL("./assets/voice/vosk.js", import.meta.url);
 engineUrl.search = new URL(import.meta.url).search;
