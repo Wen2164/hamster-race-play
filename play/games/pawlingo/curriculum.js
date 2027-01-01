@@ -1,21 +1,15 @@
-import { words as starterWords, units as starterUnits } from "./lessons.js?v=c09c10b25cf9";
-import { expandedWords } from "./expanded-words.js?v=c09c10b25cf9";
-
-export const stages = [
-  { id: "primary", name: "小学", description: "常见词和简单句" },
-  { id: "middle", name: "初中", description: "校园和生活表达" },
-  { id: "high", name: "高中", description: "阅读和议题表达" },
-];
+import { words as starterWords, units as starterUnits } from "./lessons.js?v=ca3ccd7cf997";
+import { expandedWords } from "./expanded-words.js?v=ca3ccd7cf997";
 
 export const units = [
   ...starterUnits,
-  { id: "school", name: "校园学习", subtitle: "课程、作业和校园生活", icon: "book", color: "green" },
+  { id: "school", name: "学习与交流", subtitle: "课程、作业和日常交流", icon: "book", color: "green" },
   { id: "outdoors", name: "日常与出行", subtitle: "饮食、天气和出行", icon: "sun", color: "yellow" },
-  { id: "ideas", name: "分析与表达", subtitle: "读写和论证中的常用词", icon: "layers", color: "lilac" },
-  { id: "society", name: "环境与社会", subtitle: "环境、技术和社会议题", icon: "leaf", color: "green" },
-  { id: "primary-more", name: "小学常用词", subtitle: "家庭、校园、动作和日常表达", icon: "book", color: "yellow" },
-  { id: "middle-more", name: "初中拓展词", subtitle: "参考中考常用词汇", icon: "layers", color: "green" },
-  { id: "high-more", name: "高中拓展词", subtitle: "参考高中必修与选择性必修词汇", icon: "book", color: "lilac" },
+  { id: "ideas", name: "想法与表达", subtitle: "读写和表达观点", icon: "layers", color: "lilac" },
+  { id: "society", name: "环境与生活", subtitle: "环境、技术和日常议题", icon: "leaf", color: "green" },
+  { id: "primary-more", name: "高频日常词", subtitle: "问候、家庭和生活", icon: "book", color: "yellow" },
+  { id: "middle-more", name: "生活与出行词", subtitle: "食物、购物和旅行", icon: "layers", color: "green" },
+  { id: "high-more", name: "更多表达", subtitle: "交流想法时可用的词", icon: "book", color: "lilac" },
 ];
 
 // A row contains the word, meaning, IPA, focus index, read-aloud chunks,

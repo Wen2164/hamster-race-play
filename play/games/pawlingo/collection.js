@@ -1,15 +1,14 @@
 export const shopItems = [
-  { id: "beret", kind: "wear", slot: "head", name: "雏菊贝雷帽", price: 15, tone: "peach" },
-  { id: "crown", kind: "wear", slot: "head", name: "软绒小皇冠", price: 30, tone: "yellow" },
-  { id: "bow", kind: "wear", slot: "neck", name: "晴空蝴蝶结", price: 20, tone: "blue" },
-  { id: "lamp", kind: "decor", name: "蘑菇阅读灯", price: 20, tone: "yellow" },
-  { id: "cushion", kind: "decor", name: "花瓣软坐垫", price: 25, tone: "peach" },
-  { id: "daisy", kind: "decor", name: "窗边小雏菊", price: 18, tone: "green" },
+  { id: "beret", kind: "wear", slot: "head", name: "雏菊贝雷帽", price: 20, tone: "peach" },
+  { id: "crown", kind: "wear", slot: "head", name: "软绒小皇冠", price: 70, tone: "yellow" },
+  { id: "bow", kind: "wear", slot: "neck", name: "晴空蝴蝶结", price: 30, tone: "blue" },
+  { id: "lamp", kind: "decor", name: "蘑菇阅读灯", price: 40, tone: "yellow" },
+  { id: "cushion", kind: "decor", name: "花瓣软坐垫", price: 60, tone: "peach" },
+  { id: "daisy", kind: "decor", name: "窗边小雏菊", price: 50, tone: "green" },
 ];
 
-export const checkInReward = 20;
-export const practicePoints = 5;
 export const planSizes = [3, 5, 8];
+export const planRewards = { 3: 20, 5: 30, 8: 40 };
 
 export function dateKey(date = new Date()) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("-");

@@ -1,9 +1,11 @@
-import { pets } from "./lessons.js?v=c09c10b25cf9";
-import { stages, units, words } from "./curriculum.js?v=c09c10b25cf9";
-import { checkInReward, checkInStreak, dateBefore, dateKey, dayNumber, orderPlan, planSizes, practicePoints, shopItems } from "./collection.js?v=c09c10b25cf9";
-import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=c09c10b25cf9";
-import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=c09c10b25cf9";
-import { createPetLife, petMotionImage } from "./pet-life.js?v=c09c10b25cf9";
+import { pets } from "./lessons.js?v=ca3ccd7cf997";
+import { units, words } from "./curriculum.js?v=ca3ccd7cf997";
+import { scenes } from "./scenes.js?v=ca3ccd7cf997";
+import { freeChatReply } from "./free-chat.js?v=ca3ccd7cf997";
+import { checkInStreak, dateBefore, dateKey, dayNumber, planRewards, planSizes, shopItems } from "./collection.js?v=ca3ccd7cf997";
+import { beginCapture, canCaptureVoice, gradeReading } from "./voice.js?v=ca3ccd7cf997";
+import { inWeChat, onVoiceModelStatus, prepareVoiceModel, resumeStoredVoiceModel, voiceModelStatus } from "./voice-model.js?v=ca3ccd7cf997";
+import { createPetLife, petMotionImage } from "./pet-life.js?v=ca3ccd7cf997";
 
 const main = document.querySelector("#main");
 const toast = document.querySelector("#toast");
@@ -11,6 +13,7 @@ const renameDialog = document.querySelector("#rename-dialog");
 const storageKey = "pawlingo.v1";
 const libraryPageSize = 24;
 const wordById = new Map(words.map(word => [word.id, word]));
+const alphabeticalWords = [...words].sort((a, b) => a.id.localeCompare(b.id));
 const weChatVoiceHelp = "微信里若无法录音，点右上角「···」，选择「在浏览器打开」。";
 const careActions = {
   feed: { icon: "bowl", label: "喂食", stat: "food", gain: 20, cost: 3, message: "吧唧吧唧，真好吃！", effect: "cookie" },
@@ -47,12 +50,13 @@ function initialState() {
     owned: [],
     wardrobe: {},
     decor: [],
-    planStage: "primary",
+    scene: scenes[0].id,
     planSize: 3,
-    planQueue: { day: "", stages: {} },
+    planQueue: { day: "", scenes: {} },
     day: dateKey(),
     petStats: Object.fromEntries(pets.map(pet => [pet.id, { food: 65, clean: 82, mood: 78, xp: 0 }])),
     completed: {},
+    dialogueCompleted: {},
     voiceBest: {},
     history: [],
   };
@@ -65,6 +69,9 @@ function loadState() {
     if (!saved || !pets.some(pet => pet.id === saved.pet)) return base;
     const state = { ...base, ...saved, petStats: { ...base.petStats, ...saved.petStats } };
     if (!words.some(word => word.id === state.word)) state.word = base.word;
+    if (!scenes.some(scene => scene.id === state.scene)) state.scene = base.scene;
+    if (!planSizes.includes(state.planSize)) state.planSize = base.planSize;
+    state.dialogueCompleted ??= {};
     advanceDay(state);
     return state;
   } catch {
@@ -89,19 +96,21 @@ function advanceDay(data) {
 }
 
 const state = loadState();
-let mode = "phonics";
+let mode = "dialogue";
 let exampleIndex = 0;
+let dialogueLine = scenes.find(scene => scene.id === state.scene).lines.findIndex(([speaker]) => speaker === 0);
+let freeChatHistory = [];
 let quiz = null;
 let micStatus = "idle";
 let micSession;
 let speechResult = null;
+let dialogueTypedFeedback = "";
 let roomReaction = null;
 let reactionTimer;
 let toastTimer;
 let playing;
 let playingKey = "";
 let activePage = "";
-let libraryStage = state.planStage;
 let libraryQuery = "";
 let libraryPage = 0;
 let renamePetId = "";
@@ -114,12 +123,17 @@ const livingPet = createPetLife(() => micStatus !== "idle" || Boolean(roomReacti
 
 const currentPet = () => pets.find(pet => pet.id === state.pet);
 const currentWord = () => wordById.get(state.word);
-const stageWords = stage => words.filter(word => word.stage === stage);
+const currentScene = () => scenes.find(scene => scene.id === state.scene);
+const userLineIndexes = scene => scene.lines.flatMap(([speaker], index) => speaker === 0 ? [index] : []);
+const petLineIndex = index => index % 2 === 0 ? index + 1 : index - 1;
+const sceneRole = (scene, speaker) => speaker === 0 ? (scene.roles[0] === "你" ? "你" : `你（${scene.roles[0]}）`) : `${petName(currentPet())}（${scene.roles[1]}）`;
+const dialogueKey = (scene, index) => `${scene.id}:${index}`;
+const dialogueDoneToday = (scene, index) => state.dialogueCompleted[dialogueKey(scene, index)] === dateKey();
 const petName = pet => state.petNames[pet.id] || pet.name;
 const petLabel = pet => escapeText(petName(pet));
 const completed = (word, kind) => Boolean(state.completed[`${word.id}:${kind}`]);
 const passedToday = (word, kind) => state.completed[`${word.id}:${kind}`] === dateKey();
-const plannedComplete = word => passedToday(word, "phonics") && passedToday(word, "sentence");
+const plannedComplete = item => dialogueDoneToday(item.scene, item.index);
 const checkedIn = () => state.checkIns.includes(dateKey());
 const level = xp => Math.floor(xp / 30) + 1;
 const page = () => ["library", "progress", "plan", "shop"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
@@ -138,16 +152,17 @@ function petArt(pet, extra = "") {
 }
 
 function todaysPlan() {
-  if (state.planQueue.day !== dateKey()) state.planQueue = { day: dateKey(), stages: {} };
-  const assigned = state.planQueue.stages;
-  const saved = assigned[state.planStage] ?? [];
-  if (saved.length !== stageWords(state.planStage).length) {
-    const known = new Set(saved);
-    const added = orderPlan(words, state.planStage, state.completed).filter(id => !known.has(id));
-    assigned[state.planStage] = saved.filter(id => wordById.has(id)).concat(added);
+  if (state.planQueue?.day !== dateKey()) state.planQueue = { day: dateKey(), scenes: {} };
+  const assigned = (state.planQueue.scenes ??= {});
+  const scene = currentScene();
+  const saved = assigned[scene.id] ?? [];
+  const indexes = userLineIndexes(scene);
+  if (saved.length !== indexes.length) {
+    assigned[scene.id] = indexes
+      .sort((a, b) => dayNumber(state.dialogueCompleted[dialogueKey(scene, a)]) - dayNumber(state.dialogueCompleted[dialogueKey(scene, b)]));
     save();
   }
-  return assigned[state.planStage].slice(0, state.planSize).map(id => wordById.get(id)).filter(Boolean);
+  return assigned[scene.id].slice(0, state.planSize).map(index => ({ scene, index, line: scene.lines[index] }));
 }
 
 function itemArt(item, extra = "") {
@@ -251,6 +266,10 @@ function phonicsPanel(word) {
 }
 
 function voiceExercise(word) {
+  if (mode === "dialogue") {
+    const scene = currentScene();
+    return { singleWord: false, key: `dialogue:${dialogueKey(scene, dialogueLine)}`, text: scene.lines[dialogueLine][1] };
+  }
   if (mode === "word") return { singleWord: true, key: `word:${word.id}`, text: word.id };
   return { singleWord: false, key: `sentence:${word.id}:${exampleIndex}`, text: word.examples[exampleIndex][0] };
 }
@@ -334,7 +353,11 @@ function updateVoiceModelPanel(model) {
 function voicePanel(word) {
   const exercise = voiceExercise(word);
   const best = state.voiceBest[exercise.key];
-  const [english, chinese] = word.examples[exampleIndex];
+  const scene = currentScene();
+  const line = scene.lines[dialogueLine];
+  const petIndex = petLineIndex(dialogueLine);
+  const petLine = scene.lines[petIndex];
+  const [english, chinese] = mode === "dialogue" ? line.slice(1) : word.examples[exampleIndex];
   const model = voiceModelStatus();
   const controls = {
     idle: [icon("mic") + " 开始跟读", "record", ""],
@@ -344,7 +367,18 @@ function voicePanel(word) {
   };
   const [label, action, className] = controls[micStatus];
   return `<div class="practice-content sentence-content">
-    ${exercise.singleWord ? wordShowcase(word) : `
+    ${exercise.singleWord ? wordShowcase(word) : mode === "dialogue" ? `
+    <div class="example-card dialogue-example">
+      ${petIndex < dialogueLine ? `<div class="dialogue-pet-line"><small>${escapeText(sceneRole(scene, 1))}先说</small><strong lang="en">${escapeText(petLine[1])}</strong><p>${escapeText(petLine[2])}</p>${audioButton(`dialogue-${scene.id}-${petIndex}`, "听宠物说", "text-button")}</div>` : ""}
+      <small class="dialogue-speaker">${escapeText(sceneRole(scene, 0))} · 第 ${userLineIndexes(scene).indexOf(dialogueLine) + 1} 回合</small>
+      <strong lang="en">${escapeText(english)}</strong>
+      <p>${escapeText(chinese)}</p>
+      <div class="example-audio">
+        ${audioButton(`dialogue-${scene.id}-${dialogueLine}`, "听我的台词", "text-button")}
+        ${audioButton(`dialogue-${scene.id}-${dialogueLine}-slow`, "慢速", "text-button")}
+      </div>
+      ${petIndex > dialogueLine ? `<div class="dialogue-pet-line ${dialogueDoneToday(scene, dialogueLine) ? "" : "pending"}">${dialogueDoneToday(scene, dialogueLine) ? `<small>${escapeText(sceneRole(scene, 1))}接话</small><strong lang="en">${escapeText(petLine[1])}</strong><p>${escapeText(petLine[2])}</p>${audioButton(`dialogue-${scene.id}-${petIndex}`, "听宠物回应", "text-button")}` : `<small>你说完这一句，${petLabel(currentPet())}就会接话。</small>`}</div>` : ""}
+    </div>` : `
     <div class="examples" aria-label="例句选择">
       ${word.examples.map((_, i) => `<button data-action="example" data-arg="${i}" class="${i === exampleIndex ? "chosen" : ""}" aria-pressed="${i === exampleIndex}">例句 ${i + 1}</button>`).join("")}
     </div>
@@ -358,36 +392,91 @@ function voicePanel(word) {
       ${word.sources ? `<details class="example-credit"><summary>例句出处</summary><a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][0][0]}" target="_blank" rel="noopener noreferrer">原句 · ${escapeText(word.sources[exampleIndex][0][1])}</a> · <a href="https://tatoeba.org/en/sentences/show/${word.sources[exampleIndex][1][0]}" target="_blank" rel="noopener noreferrer">译文 · ${escapeText(word.sources[exampleIndex][1][1])}</a></details>` : ""}
     </div>`}
     <section id="voice-model" class="voice-model-panel" data-phase="${model.phase}" aria-label="语音模型状态">${voiceModelContents(model)}</section>
-    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "可以开始读了，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
+    <div class="voice-instruction">${icon("mic")}<span>${micStatus === "recording" ? "可以开始读了，读完后点击下方按钮。" : (exercise.singleWord ? "听示范，然后读出这个单词。" : mode === "dialogue" ? "听示范，然后读出这一句对话。" : "听示范，然后读出完整例句。")}</span>${best === undefined ? "" : `<strong class="voice-best" aria-label="历史最高 ${best} 分">最高 ${best} 分</strong>`}</div>
     ${micStatus === "recording" && micSession?.meter ? `<div class="mic-input" data-detected="false"><span>麦克风输入</span><span class="mic-level" aria-hidden="true"><i></i></span><small>等待声音</small></div>` : ""}
     ${button(label, action, "", "primary full mic-button" + className)}
     ${voiceFeedback(exercise.singleWord)}
+    ${mode === "dialogue" && !dialogueDoneToday(scene, dialogueLine) ? `<form id="dialogue-text-form" class="free-chat-form"><label for="dialogue-text-input">也可以输入你的台词来回应</label><div><input id="dialogue-text-input" name="message" type="text" maxlength="180" autocomplete="off" placeholder="输入上面的英文台词"><button type="submit" class="secondary">回应</button></div></form>${dialogueTypedFeedback ? `<small class="dialogue-typed-feedback" role="status">${escapeText(dialogueTypedFeedback)}</small>` : ""}` : ""}
+    ${mode === "dialogue" && dialogueDoneToday(scene, dialogueLine) && userLineIndexes(scene).indexOf(dialogueLine) < userLineIndexes(scene).length - 1 ? button(`继续下一回合 ${icon("arrow")}`, "dialogue-next-step", "", "secondary full") : ""}
     <small class="privacy-tip">${speechResult?.heard ? "分数参考词句匹配和识别把握。" : "音频在本机识别。"}</small>
     ${inWeChat ? `<small class="wechat-voice-help">${weChatVoiceHelp}</small>` : ""}
   </div>`;
 }
 
+function freeChatPanel() {
+  const model = voiceModelStatus();
+  const controls = {
+    idle: ["开始说话", "record"],
+    requesting: ["正在开启麦克风…", "cancel-recording"],
+    recording: ["说完了，发送给宠物", "record-stop"],
+    checking: ["正在听你说话…", "cancel-recording"],
+  };
+  const [label, action] = controls[micStatus];
+  const messages = freeChatHistory.length ? freeChatHistory : [{ role: "pet", en: `Hi! I am ${petName(currentPet())}. What would you like to talk about?`, zh: "你好！你想聊什么？" }];
+  return `<div class="practice-content free-chat-panel">
+    <div class="chat-history" aria-live="polite">${messages.map((message, index) => `<div class="chat-message ${message.role === "pet" ? "from-pet" : "from-user"}">
+      <small>${message.role === "pet" ? petLabel(currentPet()) : "你"}</small><strong lang="en">${escapeText(message.en)}</strong>${message.zh ? `<span>${escapeText(message.zh)}</span>` : ""}
+      ${message.role === "pet" ? `<button class="bare chat-speak" data-action="free-speak" data-arg="${index}" aria-label="听宠物说这句话">${icon("volume")}</button>` : ""}
+    </div>`).join("")}</div>
+    <section id="voice-model" class="voice-model-panel" data-phase="${model.phase}" aria-label="语音模型状态">${voiceModelContents(model)}</section>
+    ${button(`${icon("mic")} ${label}`, action, "", "primary full mic-button")}
+    <form id="free-chat-form" class="free-chat-form"><label for="free-chat-input">也可以输入英语</label><div><input id="free-chat-input" name="message" type="text" maxlength="160" autocomplete="off" placeholder="例如：What do you like to eat?"><button type="submit" class="secondary">发送</button></div></form>
+    <small class="privacy-tip">支持常见日常话题；听不懂时会请你换种说法。自由对话不计入每日计划。语音在本机识别。</small>
+  </div>`;
+}
+
+function speakFreeReply(text) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-US";
+  utterance.rate = .88;
+  const voice = speechSynthesis.getVoices().find(item => item.lang.toLowerCase().startsWith("en"));
+  if (voice) utterance.voice = voice;
+  speechSynthesis.speak(utterance);
+}
+
+function sendFreeChat(message) {
+  const text = message.trim().slice(0, 160);
+  if (!text) return;
+  const reply = freeChatReply(text, petName(currentPet()));
+  freeChatHistory.push({ role: "user", en: text }, { role: "pet", ...reply });
+  if (freeChatHistory.length > 20) freeChatHistory = freeChatHistory.slice(-20);
+  render();
+  main.querySelector("#free-chat-input")?.focus({ preventScroll: true });
+  main.querySelector(".chat-history")?.scrollTo(0, 100000);
+  speakFreeReply(reply.en);
+}
+
 function practiceCard() {
   const word = currentWord();
-  const sequence = stageWords(word.stage);
-  const index = sequence.indexOf(word);
-  const stepName = units.find(unit => unit.id === word.unit).name;
+  const dialogue = mode === "dialogue";
+  const free = mode === "free";
+  const scene = currentScene();
+  const userIndexes = userLineIndexes(scene);
+  const index = dialogue ? userIndexes.indexOf(dialogueLine) : words.indexOf(word);
+  const length = dialogue ? userIndexes.length : words.length;
+  const stepName = dialogue ? scene.name : free ? "说说今天的事" : units.find(unit => unit.id === word.unit).name;
   return `<section class="practice card" id="practice" aria-labelledby="practice-title" tabindex="-1">
     <div class="practice-head">
       <div class="study-symbol">${icon("book")}</div>
-      <div><h2 id="practice-title">英语练习</h2><p>${stages.find(stage => stage.id === word.stage).name} <span>·</span> ${stepName} <span>·</span> ${index + 1}/${sequence.length}</p></div>
-      <div class="word-nav">
-        <button class="bare" data-action="word-prev" aria-label="上一个单词" ${index === 0 ? "disabled" : ""}>${icon("back")}</button>
-        <button class="bare" data-action="word-next" aria-label="下一个单词" ${index === sequence.length - 1 ? "disabled" : ""}>${icon("chevron")}</button>
-      </div>
+      <div><h2 id="practice-title">${dialogue ? "情景对话" : free ? "和宠物自由聊" : "单词练习"}</h2><p>${stepName}${free ? "" : ` <span>·</span> ${index + 1}/${length}`}</p></div>
+      ${free ? "" : `<div class="word-nav">
+        <button class="bare" data-action="${dialogue ? "dialogue-prev" : "word-prev"}" aria-label="上一${dialogue ? "句对话" : "个单词"}" ${index === 0 ? "disabled" : ""}>${icon("back")}</button>
+        <button class="bare" data-action="${dialogue ? "dialogue-next" : "word-next"}" aria-label="下一${dialogue ? "句对话" : "个单词"}" ${index === length - 1 ? "disabled" : ""}>${icon("chevron")}</button>
+      </div>`}
+    </div>
+    <div class="conversation-tabs" aria-label="对话方式">
+      <button class="${dialogue ? "active" : ""}" data-action="mode" data-arg="dialogue" aria-pressed="${dialogue}">${icon("mic")} 情景对话</button>
+      <button class="${free ? "active" : ""}" data-action="mode" data-arg="free" aria-pressed="${free}">${icon("heart")} 自由对话</button>
     </div>
     <div class="study-tabs" aria-label="练习方式">
       <button class="${mode === "phonics" ? "active" : ""}" data-action="mode" data-arg="phonics" aria-pressed="${mode === "phonics"}">${icon("layers")} 自然拼读 ${completed(word, "phonics") ? icon("check") : ""}</button>
       <button class="${mode === "word" ? "active" : ""}" data-action="mode" data-arg="word" aria-pressed="${mode === "word"}">${icon("mic")} 单词跟读</button>
       <button class="${mode === "sentence" ? "active" : ""}" data-action="mode" data-arg="sentence" aria-pressed="${mode === "sentence"}">${icon("mic")} 例句跟读 ${completed(word, "sentence") ? icon("check") : ""}</button>
     </div>
-    ${mode === "phonics" ? phonicsPanel(word) : voicePanel(word)}
-    ${mode === "phonics" && !quiz ? `<div class="reward-hint">${icon("starcoin")}${passedToday(word, "phonics") ? "今日奖励已领取" : "今日首通 +5 积分 · +5 饼干 · +10 经验"}</div>` : ""}
+    ${mode === "phonics" ? phonicsPanel(word) : free ? freeChatPanel() : voicePanel(word)}
+    ${mode === "phonics" && !quiz ? `<div class="reward-hint">${icon("cookie")}${passedToday(word, "phonics") ? "今日饼干与经验已领取" : "今日首通 +5 饼干 · +10 经验"}</div>` : ""}
   </section>`;
 }
 
@@ -406,7 +495,7 @@ function home() {
   const planWords = todaysPlan();
   const count = planWords.filter(plannedComplete).length;
   return `<section class="intro home-intro">
-    <div class="intro-text"><h1>和<span>${petLabel(pet)}</span>一起学英语<span class="title-spark">${icon("sparkles")}</span></h1><p>练习拼读和跟读，和你的小伙伴一起成长。</p></div>
+    <div class="intro-text"><h1>和<span>${petLabel(pet)}</span>一起学英语<span class="title-spark">${icon("sparkles")}</span></h1><p>走进日常情景，听对话、轮流开口说英语。</p></div>
     <div class="today-actions">
       <a class="daily" href="#plan"><span class="daily-icon">${icon("target")}</span><div><strong>每日计划</strong><div class="daily-track" role="progressbar" aria-label="今日单词进度" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${planWords.length}">${planWords.map((_, i) => `<i class="${i < count ? "filled" : ""}"></i>`).join("")}</div></div><b>${count}<small>/${planWords.length}</small></b></a>
       ${checkInButton()}
@@ -416,27 +505,22 @@ function home() {
   ${petPicker()}`;
 }
 
-function libraryCards(visible, showStage = false) {
+function libraryCards(visible) {
   return `<div class="word-grid">${visible.map(word => `<button class="library-word" data-action="select-word" data-arg="${word.id}">
-        <span><strong lang="en">${word.id}</strong><small class="ipa">/${word.ipa}/ · ${word.zh}</small>${showStage ? `<small class="library-stage-label">${stages.find(stage => stage.id === word.stage).name}</small>` : ""}</span>
+        <span><strong lang="en">${word.id}</strong><small class="ipa">/${word.ipa}/ · ${word.zh}</small></span>
         ${icon(completed(word, "phonics") && completed(word, "sentence") ? "check" : "chevron")}
       </button>`).join("")}</div>`;
 }
 
 function libraryResults() {
   const query = libraryQuery.trim().normalize("NFKC").toLowerCase();
-  const matches = query ? words.filter(word => word.id.includes(query) || word.zh.includes(query))
-    .sort((a, b) => Number(b.id === query) - Number(a.id === query) || Number(b.id.startsWith(query)) - Number(a.id.startsWith(query))) : stageWords(libraryStage);
+  const matches = query ? alphabeticalWords.filter(word => word.id.includes(query) || word.zh.includes(query))
+    .sort((a, b) => Number(b.id === query) - Number(a.id === query) || Number(b.id.startsWith(query)) - Number(a.id.startsWith(query))) : alphabeticalWords;
   if (!matches.length) return `<p class="card library-empty" role="status">全词库里没有找到「${escapeText(libraryQuery.trim())}」。试试完整单词、词首或中文词义。</p>`;
   const pages = Math.ceil(matches.length / libraryPageSize);
   const start = libraryPage * libraryPageSize;
   const visible = matches.slice(start, start + libraryPageSize);
-  const list = query ? `<section class="unit card"><div class="unit-title"><h2>搜索结果</h2><p role="status">全库找到 ${matches.length} 个词</p></div>${libraryCards(visible, true)}</section>` :
-    units.filter(unit => visible.some(word => word.unit === unit.id)).map(unit => `<section class="unit card">
-      <div class="unit-title"><span class="unit-icon ${unit.color}">${icon(unit.icon)}</span><div><h2>${unit.name}</h2><p>${unit.subtitle}</p></div></div>
-      ${libraryCards(visible.filter(word => word.unit === unit.id))}
-    </section>`).join("");
-  return `<div class="unit-list">${list}</div>
+  return `<div class="unit-list"><section class="unit card"><div class="unit-title"><h2>${query ? "搜索结果" : "全部单词"}</h2><p role="status">${query ? `找到 ${matches.length} 个词` : `${words.length} 个词，按字母排序`}</p></div>${libraryCards(visible)}</section></div>
     ${pages > 1 ? `<nav class="library-pagination" aria-label="词库分页">
       <button class="secondary" data-action="library-prev" ${libraryPage === 0 ? "disabled" : ""}>${icon("back")} 上一页</button>
       <span>第 ${libraryPage + 1} / ${pages} 页</span>
@@ -444,46 +528,53 @@ function libraryResults() {
     </nav>` : ""}`;
 }
 
+function scenePicker(action) {
+  return `<div class="scene-grid" aria-label="日常场景">${scenes.map(scene => `<button class="scene-card card ${scene.id === state.scene ? "selected" : ""}" data-action="${action}" data-arg="${scene.id}" aria-pressed="${scene.id === state.scene}">
+    <span class="scene-icon ${scene.color}">${icon(scene.icon)}</span><strong>${scene.name}</strong><small>${scene.subtitle}</small>
+  </button>`).join("")}</div>`;
+}
+
 function library() {
-  return `<section class="intro intro-secondary"><div><h1>单词本</h1><p>${words.length} 个单词 · ${words.reduce((sum, word) => sum + word.examples.length, 0)} 句例句</p></div><a href="#plan" class="secondary">${icon("calendar")} 每日计划</a></section>
-    <div class="library-tools">
-      ${stageTabs(libraryStage, "library-stage")}
-      <input type="search" id="library-query" aria-label="搜索全部单词" placeholder="搜索英文或中文" value="${escapeText(libraryQuery)}">
-    </div>
-    <div id="library-results">${libraryResults()}</div>
-    <details class="library-sources"><summary>词汇与例句来源</summary><p>分级参考中考词汇标签和高中英语课标。释义参考 <a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noopener noreferrer">ECDICT</a>，美式读音参考 <a href="https://github.com/cmusphinx/cmudict" target="_blank" rel="noopener noreferrer">CMUdict</a>。新增例句来自 <a href="https://www.manythings.org/anki/" target="_blank" rel="noopener noreferrer">Tatoeba 双语语料</a>，按 <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener noreferrer">CC BY 2.0 FR</a> 使用，部分译文转换为简体。作者见例句出处。</p></details>`;
+  const scene = currentScene();
+  return `<section class="intro intro-secondary"><div><h1>情景对话</h1><p>选一个日常场景，先听两人对话，再逐句开口练习。</p></div><a href="#plan" class="secondary">${icon("calendar")} 每日计划</a></section>
+    ${scenePicker("scene-select")}
+    <section class="card scene-transcript"><div class="section-title"><span class="summary-icon ${scene.color}">${icon(scene.icon)}</span><div><h2>${scene.name}</h2><p>你和${petLabel(currentPet())}轮流说话</p></div>${button("开始对话", "dialogue-select", String(userLineIndexes(scene)[0]), "primary")}</div>
+      <div class="dialogue-list">${scene.lines.map(([speaker, english, chinese], index) => `<article class="dialogue-row ${speaker === 0 ? "speaker-first" : "speaker-second"}">
+        ${speaker === 0 ? `<button class="dialogue-line" data-action="dialogue-select" data-arg="${index}"><small>${escapeText(sceneRole(scene, speaker))} · 第 ${userLineIndexes(scene).indexOf(index) + 1} 回合${dialogueDoneToday(scene, index) ? " · 今日已完成" : ""}</small><strong lang="en">${escapeText(english)}</strong><span>${escapeText(chinese)}</span></button>` : `<div class="dialogue-line"><small>${escapeText(sceneRole(scene, speaker))}</small><strong lang="en">${escapeText(english)}</strong><span>${escapeText(chinese)}</span></div>`}
+        ${audioButton(`dialogue-${scene.id}-${index}`, `听第 ${index + 1} 句`, "text-button")}
+      </article>`).join("")}</div>
+    </section>
+    <section class="wordbank"><div class="section-head"><h2>单词工具箱</h2><span>${words.length} 个词，可按需查找和拼读</span></div>
+      <div class="library-tools"><input type="search" id="library-query" aria-label="搜索全部单词" placeholder="搜索英文或中文" value="${escapeText(libraryQuery)}"></div>
+      <div id="library-results">${libraryResults()}</div>
+      <details class="library-sources"><summary>词汇与例句来源</summary><p>释义参考 <a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noopener noreferrer">ECDICT</a>，美式读音参考 <a href="https://github.com/cmusphinx/cmudict" target="_blank" rel="noopener noreferrer">CMUdict</a>。扩展例句来自 <a href="https://www.manythings.org/anki/" target="_blank" rel="noopener noreferrer">Tatoeba 双语语料</a>，按 <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener noreferrer">CC BY 2.0 FR</a> 使用，部分译文转换为简体。作者见例句出处。</p></details>
+    </section>`;
 }
 
 function checkInButton() {
   const done = checkedIn();
-  return `<button class="check-in ${done ? "checked" : ""}" data-action="check-in" ${done ? "disabled" : ""}>
-    ${icon(done ? "check" : "calendar")}<span>${done ? "今日已打卡" : "今日打卡"}</span>${done ? "" : `<small>+${checkInReward}</small>`}
+  const ready = todaysPlan().every(plannedComplete);
+  return `<button class="check-in ${done ? "checked" : ""}" data-action="check-in" ${done || !ready ? "disabled" : ""}>
+    ${icon(done ? "check" : "calendar")}<span>${done ? "今日已打卡" : ready ? "领取积分" : "完成计划后打卡"}</span>${done ? "" : `<small>+${planRewards[state.planSize]}</small>`}
   </button>`;
-}
-
-function stageTabs(selected, action) {
-  return `<div class="stage-tabs" aria-label="学段">${stages.map(stage =>
-    `<button class="stage-option" data-action="${action}" data-arg="${stage.id}" aria-pressed="${stage.id === selected}">
-      <strong>${stage.name}${action === "library-stage" ? ` <small>${stageWords(stage.id).length} 词</small>` : ""}</strong><small>${stage.description}</small>
-    </button>`).join("")}</div>`;
 }
 
 function plan() {
   const assigned = todaysPlan();
   const done = assigned.filter(plannedComplete).length;
-  const next = assigned.find(word => !plannedComplete(word));
+  const next = assigned.find(item => !plannedComplete(item));
   const now = new Date();
-  return `<section class="intro intro-secondary"><div><h1>每日计划</h1><p>完成拼读小测和一句跟读，就算学完一个词。</p></div></section>
+  return `<section class="intro intro-secondary"><div><h1>每日计划</h1><p>和宠物完成 ${state.planSize} 回合情景对话，再打卡领取 ${planRewards[state.planSize]} 积分。</p></div></section>
+    ${scenePicker("scene-select")}
     <div class="plan-grid">
       <section class="card plan-task">
-        <div class="section-title"><span class="summary-icon green">${icon("target")}</span><div><h2>今天的单词</h2><p>${stages.find(stage => stage.id === state.planStage).name} · ${done}/${assigned.length} 个词已完成</p></div>
-          ${next ? button(`${done === 0 ? "开始练习" : "继续练习"} ${icon("playcard")}`, "plan-word", next.id, "primary") : `<span class="finish-label">${icon("check")} 今日计划已完成</span>`}
+        <div class="section-title"><span class="summary-icon green">${icon("target")}</span><div><h2>今天的对话</h2><p>${currentScene().name} · ${done}/${assigned.length} 回合已完成</p></div>
+          ${next ? button(`${done === 0 ? "开始对话" : "继续对话"} ${icon("playcard")}`, "plan-line", String(next.index), "primary") : `<span class="finish-label">${icon("check")} 今日计划已完成</span>`}
         </div>
-        <div class="plan-list">${assigned.map(word => `<button class="plan-word" data-action="plan-item" data-arg="${word.id}">
-          <span class="plan-word-name"><strong lang="en">${word.id}</strong><small>${word.zh}</small></span>
+        <div class="plan-list">${assigned.map(item => `<button class="plan-word" data-action="plan-line" data-arg="${item.index}">
+          <span class="plan-word-name"><strong lang="en">${escapeText(item.line[1])}</strong><small>${escapeText(item.line[2])}</small></span>
           <span class="plan-word-steps">
-            <span class="${passedToday(word, "phonics") ? "done" : ""}">${icon(passedToday(word, "phonics") ? "check" : "layers")} 拼读</span>
-            <span class="${passedToday(word, "sentence") ? "done" : ""}">${icon(passedToday(word, "sentence") ? "check" : "mic")} 跟读</span>
+            <span class="${plannedComplete(item) ? "done" : ""}">${icon(plannedComplete(item) ? "check" : "mic")} ${plannedComplete(item) ? "已完成" : "待接话"}</span>
           </span>${icon("chevron")}
         </button>`).join("")}</div>
       </section>
@@ -498,9 +589,8 @@ function plan() {
           ${checkInButton()}
         </section>
         <section class="card plan-box">
-          <div class="section-title"><span class="summary-icon lilac">${icon("sliders")}</span><div><h2>计划设置</h2><p>选择学段和每日词量</p></div></div>
-          ${stageTabs(state.planStage, "plan-stage")}
-          <div class="size-options" aria-label="每日词量">${planSizes.map(size => `<button data-action="plan-size" data-arg="${size}" aria-pressed="${size === state.planSize}"><strong>${size}</strong> 词/天</button>`).join("")}</div>
+          <div class="section-title"><span class="summary-icon lilac">${icon("sliders")}</span><div><h2>计划设置</h2><p>选择每天练习的对话回合数</p></div></div>
+          <div class="size-options" aria-label="每日回合数">${planSizes.map(size => `<button data-action="plan-size" data-arg="${size}" aria-pressed="${size === state.planSize}"><strong>${size}</strong> 回合/天</button>`).join("")}</div>
         </section>
       </div>
     </div>`;
@@ -519,14 +609,14 @@ function shopProduct(item) {
     </div>
     <div class="product-info"><h3>${item.name}</h3>
       ${owned ? button(actionLabel, "equip", item.id, "secondary product-button") :
-        `<button class="secondary product-button" data-action="redeem" data-arg="${item.id}" aria-label="用 ${item.price} 积分兑换${item.name}" ${short > 0 ? "disabled" : ""}>${icon("starcoin")} ${item.price} 积分兑换</button>`}
+        `<button class="secondary product-button" data-action="redeem" data-arg="${item.id}" aria-label="用 ${item.price} 积分兑换${item.name}${short > 0 ? `，还差 ${short} 积分` : ""}" ${short > 0 ? "disabled" : ""}>${icon("starcoin")} ${item.price} 积分兑换</button>${short > 0 ? `<small class="product-short">还差 ${short} 积分</small>` : ""}`}
     </div>
   </article>`;
 }
 
 function shop() {
   return `<section class="intro intro-secondary shop-intro">
-    <div><h1>积分商店</h1><p>打卡 +${checkInReward} 积分，练习每日首通 +${practicePoints} 积分。</p></div>
+    <div><h1>积分商店</h1><p>完成每日对话计划后打卡：3 回合 +20、5 回合 +30、8 回合 +40 积分。商品兑换一次即可永久使用。</p></div>
     <a class="secondary" href="#home">${icon("home")} 回小屋看看</a>
   </section>
   <div class="shop-grid">${[
@@ -541,8 +631,11 @@ function shop() {
 function progress() {
   const phonicsCount = words.filter(word => completed(word, "phonics")).length;
   const speechCount = words.filter(word => completed(word, "sentence")).length;
-  return `<section class="intro intro-secondary"><div><h1>成长记录</h1><p>每天首次通过一项练习，获得 5 饼干、${practicePoints} 积分和 10 点宠物经验。</p></div><a class="secondary" href="#plan">${icon("calendar")} 查看打卡</a></section>
+  const dialogueCount = Object.keys(state.dialogueCompleted).length;
+  const dialogueTotal = scenes.reduce((total, scene) => total + userLineIndexes(scene).length, 0);
+  return `<section class="intro intro-secondary"><div><h1>成长记录</h1><p>每天首次通过一项练习，获得 5 饼干和 10 点宠物经验；完成每日计划后打卡领取积分。</p></div><a class="secondary" href="#plan">${icon("calendar")} 查看打卡</a></section>
     <div class="progress-summary">
+      <div class="card summary"><span class="summary-icon blue">${icon("mic")}</span><span>对话回合</span><strong>${dialogueCount}<small> / ${dialogueTotal}</small></strong></div>
       <div class="card summary"><span class="summary-icon green">${icon("layers")}</span><span>拼读通过</span><strong>${phonicsCount}<small> / ${words.length}</small></strong></div>
       <div class="card summary"><span class="summary-icon lilac">${icon("mic")}</span><span>跟读通过</span><strong>${speechCount}<small> / ${words.length}</small></strong></div>
       <div class="card summary"><span class="summary-icon yellow">${icon("cookie")}</span><span>当前饼干</span><strong>${state.biscuits}</strong></div>
@@ -552,7 +645,7 @@ function progress() {
         const xp = state.petStats[pet.id].xp;
         return `<div class="growth-row"><span class="growth-art ${pet.color}">${petArt(pet)}</span><div><strong>${petLabel(pet)} <small>${pet.kind}</small></strong><div class="growth-track"><span style="--value:${xp % 30 / 30 * 100}%"></span></div></div><b>Lv. ${level(xp)}</b></div>`;
       }).join("")}</section>
-      <section class="card progress-panel"><h2>最近练习</h2>${state.history.length ? state.history.slice(0, 8).map(item => `<div class="history-row"><span class="summary-icon ${item.kind === "phonics" ? "green" : "lilac"}">${icon(item.kind === "phonics" ? "layers" : "mic")}</span><div><strong><span lang="en">${item.word}</span> · ${item.kind === "phonics" ? "自然拼读" : "例句跟读"}</strong><small>${petLabel(pets.find(pet => pet.id === item.pet))}获得 10 经验</small></div><b>+5 ${icon("cookie")}</b></div>`).join("") : `<p class="empty">完成首次拼读小测或例句跟读，这里就会出现记录。</p><a class="primary back-home" href="#home">去练习 ${icon("arrow")}</a>`}</section>
+      <section class="card progress-panel"><h2>最近练习</h2>${state.history.length ? state.history.slice(0, 8).map(item => `<div class="history-row"><span class="summary-icon ${item.kind === "phonics" ? "green" : "lilac"}">${icon(item.kind === "phonics" ? "layers" : "mic")}</span><div><strong><span lang="en">${escapeText(item.word)}</span> · ${item.kind === "dialogue" ? "情景对话" : item.kind === "phonics" ? "自然拼读" : "例句跟读"}</strong><small>${petLabel(pets.find(pet => pet.id === item.pet))}获得 10 经验</small></div><b>+5 ${icon("cookie")}</b></div>`).join("") : `<p class="empty">完成一个情景对话回合，这里就会出现记录。</p><a class="primary back-home" href="#home">去练习 ${icon("arrow")}</a>`}</section>
     </div>`;
 }
 
@@ -681,14 +774,33 @@ function reward(kind) {
   const before = level(current.xp);
   state.completed[key] = dateKey();
   state.biscuits += 5;
-  state.points += practicePoints;
   current.xp += 10;
   current.mood = cap(current.mood + 5);
   state.history.unshift({ word: word.id, kind, pet: pet.id });
   if (state.history.length > 40) state.history.pop();
   save();
   react(before < level(current.xp) ? `升级啦！Lv. ${level(current.xp)}` : "你真棒！我又长大了一点。", "sparkles");
-  showToast(`+${practicePoints} 积分 · +5 饼干 · ${petName(pet)}经验 +10`, "starcoin");
+  showToast(`+5 饼干 · ${petName(pet)}经验 +10`, "cookie");
+  return true;
+}
+
+function rewardDialogue() {
+  const scene = currentScene();
+  const key = dialogueKey(scene, dialogueLine);
+  if (dialogueDoneToday(scene, dialogueLine)) return false;
+  const pet = currentPet();
+  const current = state.petStats[pet.id];
+  const before = level(current.xp);
+  state.dialogueCompleted[key] = dateKey();
+  state.biscuits += 5;
+  current.xp += 10;
+  current.mood = cap(current.mood + 5);
+  state.history.unshift({ word: scene.lines[dialogueLine][1], kind: "dialogue", pet: pet.id, scene: scene.id });
+  if (state.history.length > 40) state.history.pop();
+  save();
+  react(before < level(current.xp) ? `升级啦！Lv. ${level(current.xp)}` : "我听懂啦！我们接着聊。", "sparkles");
+  showToast(`对话完成 · +5 饼干 · ${petName(pet)}经验 +10`, "cookie");
+  if (petLineIndex(dialogueLine) > dialogueLine) play(`dialogue-${scene.id}-${petLineIndex(dialogueLine)}`, true);
   return true;
 }
 
@@ -712,6 +824,7 @@ function care(id) {
 
 function stopPlayback() {
   playing?.pause();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
   playing = undefined;
   playingKey = "";
   updateAudioButtons();
@@ -721,12 +834,12 @@ function updateAudioButtons() {
   main.querySelectorAll('[data-action="audio"]').forEach(button => button.classList.toggle("is-playing", button.dataset.arg === playingKey));
 }
 
-function play(key) {
+function play(key, automatic = false) {
   if (micStatus !== "idle") cancelMic();
   stopPlayback();
-  const slower = key.startsWith("sentence-") && key.endsWith("-slow") && currentWord().sources;
+  const slower = key.endsWith("-slow") && (key.startsWith("dialogue-") || key.startsWith("sentence-") && currentWord().sources);
   const sourceKey = slower ? key.slice(0, -5) : key;
-  const player = new Audio(`assets/audio/${sourceKey}.mp3`);
+  const player = new Audio(`assets/audio/${sourceKey}.${sourceKey.startsWith("dialogue-") ? "wav" : "mp3"}`);
   if (slower) player.playbackRate = .75;
   playing = player;
   playingKey = key;
@@ -739,7 +852,7 @@ function play(key) {
   };
   player.addEventListener("ended", finish, { once: true });
   player.play().catch(() => {
-    if (playing === player) showToast("发音暂时无法播放，请重试。", "info");
+    if (playing === player && !automatic) showToast("发音暂时无法播放，请重试。", "info");
     finish();
   });
 }
@@ -773,9 +886,12 @@ function showMicLevel(session, level) {
 
 async function record() {
   stopPlayback();
-  const exercise = voiceExercise(currentWord());
+  const free = mode === "free";
+  const exercise = free ? null : voiceExercise(currentWord());
   if (!canCaptureVoice()) {
-    speechResult = { message: inWeChat ? weChatVoiceHelp : "当前浏览器无法录音。请用 Safari、Chrome 或 Edge 打开此试玩页。" };
+    const message = inWeChat ? weChatVoiceHelp : "当前浏览器无法录音。请用 Safari、Chrome 或 Edge 打开此试玩页。";
+    if (free) showToast(message, "info");
+    else speechResult = { message };
     render();
     return;
   }
@@ -790,23 +906,37 @@ async function record() {
     if (controller.signal.aborted) return;
     micStatus = "checking";
     render();
+    let chatText = "";
+    let chatProblem = "";
     try {
       const { audible, recognition } = await transcription;
       if (controller.signal.aborted) return;
-      speechResult = gradeReading(exercise.text, recognition, exercise.singleWord) ?? {
+      if (free) {
+        chatText = recognition?.text?.trim() ?? "";
+        if (!chatText) chatProblem = audible ? "录到了声音，但没听清英文。请再说一次，或用文字输入。" : "没有收到足够的声音，请检查麦克风后再试。";
+      } else speechResult = gradeReading(exercise.text, recognition, exercise.singleWord) ?? {
         message: audible
           ? (exercise.singleWord ? "录到了声音，但没识别出英文。请再听一遍示范，只读这个单词。" : "录到了声音，但没识别出英文。请靠近麦克风，再读一遍完整例句。")
           : "没有收到足够的麦克风输入。请检查麦克风或蓝牙耳机，再录一次。",
       };
     } catch (error) {
       if (controller.signal.aborted) return;
-      speechResult = { message: microphoneMessage(error) };
+      if (free) chatProblem = microphoneMessage(error);
+      else speechResult = { message: microphoneMessage(error) };
     }
     micStatus = "idle";
     micSession = undefined;
+    if (free) {
+      if (chatText) sendFreeChat(chatText);
+      else {
+        render();
+        showToast(chatProblem, "info");
+      }
+      return;
+    }
     const newBest = speechResult.score > (state.voiceBest[exercise.key] ?? -1);
     if (newBest) state.voiceBest[exercise.key] = speechResult.score;
-    if (!exercise.singleWord && speechResult.correct && state.pet === pet && reward("sentence")) return;
+    if (!exercise.singleWord && speechResult.correct && state.pet === pet && (mode === "dialogue" ? rewardDialogue() : reward("sentence"))) return;
     if (newBest) save();
     render();
   };
@@ -821,7 +951,8 @@ async function record() {
     if (controller.signal.aborted) return;
     micStatus = "idle";
     micSession = undefined;
-    speechResult = { message: microphoneMessage(error) };
+    if (free) showToast(microphoneMessage(error), "info");
+    else speechResult = { message: microphoneMessage(error) };
     render();
   }
 }
@@ -835,6 +966,20 @@ function changeWord(id, nextMode = mode) {
   speechResult = null;
   quiz = null;
   save();
+  if (page() !== "home") location.hash = "#home";
+  else render();
+}
+
+function changeDialogue(index) {
+  if (!userLineIndexes(currentScene()).includes(index)) return;
+  cancelMic();
+  stopPlayback();
+  dialogueLine = index;
+  mode = "dialogue";
+  speechResult = null;
+  dialogueTypedFeedback = "";
+  quiz = null;
+  jumpToPractice = true;
   if (page() !== "home") location.hash = "#home";
   else render();
 }
@@ -869,11 +1014,16 @@ function editName() {
 
 function runCheckIn() {
   if (checkedIn()) return;
+  if (!todaysPlan().every(plannedComplete)) {
+    showToast("完成今日情景对话后再打卡。", "calendar");
+    return;
+  }
+  const earned = planRewards[state.planSize];
   state.checkIns.push(dateKey());
-  state.points += checkInReward;
+  state.points += earned;
   save();
   render();
-  showToast(`打卡成功 · +${checkInReward} 积分`, "calendar");
+  showToast(`计划完成 · +${earned} 积分`, "calendar");
 }
 
 function refreshDay() {
@@ -933,22 +1083,23 @@ function onAction(event) {
     case "check-in": runCheckIn(); break;
     case "redeem":
     case "equip": updateItem(action, arg); break;
-    case "library-stage": libraryStage = arg; libraryQuery = ""; libraryPage = 0; render(); break;
+    case "scene-select":
+      if (!scenes.some(scene => scene.id === arg)) return;
+      state.scene = arg;
+      dialogueLine = userLineIndexes(currentScene())[0];
+      speechResult = null;
+      save();
+      render();
+      break;
     case "library-prev":
     case "library-next":
       libraryPage += action === "library-prev" ? -1 : 1;
       render();
       main.querySelector("#library-query")?.scrollIntoView({ block: "nearest" });
       break;
-    case "plan-stage": state.planStage = arg; save(); render(); break;
     case "plan-size": state.planSize = Number(arg); save(); render(); break;
-    case "plan-word":
-    case "plan-item": {
-      const target = wordById.get(arg);
-      jumpToPractice = true;
-      changeWord(arg, passedToday(target, "phonics") ? "sentence" : "phonics");
-      break;
-    }
+    case "plan-line":
+    case "dialogue-select": changeDialogue(Number(arg)); break;
     case "find-companions":
       main.querySelector(".companion.selected")?.focus({ preventScroll: true });
       main.querySelector("#companions")?.scrollIntoView({ block: "nearest" });
@@ -958,6 +1109,7 @@ function onAction(event) {
       if (state.pet === arg) return;
       cancelMic();
       speechResult = null;
+      freeChatHistory = [];
       state.pet = arg;
       save();
       react(currentPet().message, "heart");
@@ -968,9 +1120,21 @@ function onAction(event) {
       break;
     case "word-prev":
     case "word-next": {
-      const sequence = stageWords(word.stage);
-      const target = sequence[sequence.indexOf(word) + (action === "word-prev" ? -1 : 1)];
+      const target = words[words.indexOf(word) + (action === "word-prev" ? -1 : 1)];
       if (target) changeWord(target.id);
+      break;
+    }
+    case "dialogue-prev":
+    case "dialogue-next": {
+      const sequence = userLineIndexes(currentScene());
+      const target = sequence[sequence.indexOf(dialogueLine) + (action === "dialogue-prev" ? -1 : 1)];
+      if (target !== undefined) changeDialogue(target);
+      break;
+    }
+    case "dialogue-next-step": {
+      const sequence = userLineIndexes(currentScene());
+      const target = sequence[sequence.indexOf(dialogueLine) + 1];
+      if (target !== undefined) changeDialogue(target);
       break;
     }
     case "mode":
@@ -981,6 +1145,7 @@ function onAction(event) {
       mode = arg;
       quiz = null;
       speechResult = null;
+      dialogueTypedFeedback = "";
       render();
       break;
     case "example":
@@ -991,6 +1156,12 @@ function onAction(event) {
       render();
       break;
     case "audio": play(arg); break;
+    case "free-speak": {
+      const messages = freeChatHistory.length ? freeChatHistory : [{ en: `Hi! I am ${petName(currentPet())}. What would you like to talk about?` }];
+      const message = messages[Number(arg)];
+      if (message?.role !== "user") speakFreeReply(message.en);
+      break;
+    }
     case "quiz":
       quiz = { answer: null, feedback: "" };
       render();
@@ -1038,6 +1209,21 @@ document.addEventListener("pointermove", movePetStroke, { passive: true });
 document.addEventListener("pointerup", endPetStroke, { passive: true });
 document.addEventListener("pointercancel", endPetStroke, { passive: true });
 document.querySelector("#rename-form").addEventListener("submit", renamePet);
+document.addEventListener("submit", event => {
+  if (event.target.id === "free-chat-form") {
+    event.preventDefault();
+    sendFreeChat(event.target.elements.message.value);
+  } else if (event.target.id === "dialogue-text-form") {
+    event.preventDefault();
+    const answer = event.target.elements.message.value.trim();
+    if (!answer) return;
+    const expected = currentScene().lines[dialogueLine][1];
+    const result = gradeReading(expected, { text: answer });
+    dialogueTypedFeedback = result?.correct ? "回应成功，宠物接话啦。" : "再试一次，请把上面的英文台词输入完整。";
+    if (result?.correct && rewardDialogue()) return;
+    render();
+  }
+});
 window.addEventListener("hashchange", () => {
   cancelMic();
   stopPlayback();
