@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171b22">
+  <meta name="description" content="选择喜欢的动物，通过中国历史答题出拳与闪避。">
+  <title>历史拳击擂台</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="questions.js" defer></script>
+  <script src="motion.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="app-shell">
+    <nav class="center-nav" aria-label="页面导航"><a href="../../index.html">← 返回游戏中心</a></nav>
+    <header class="site-header">
+      <div class="logo-mark" aria-hidden="true">拳</div>
+      <div>
+        <p class="eyebrow">动物拳击 × 中国历史</p>
+        <h1>历史拳击擂台</h1>
+      </div>
+      <span class="header-note">答题驱动每一次动作</span>
+    </header>
+
+    <section id="selection-screen" class="screen selection-screen" aria-labelledby="select-title">
+      <div class="intro-panel">
+        <p class="eyebrow">第一步 · 选你的拳手</p>
+        <h2 id="select-title">今天由谁登上擂台？</h2>
+        <p>选好玩法和动物，挑战历史三选一、真假快判和时间排序。双方轮流答题攻防，连对 3 题还能蓄力打出重拳。</p>
+      </div>
+      <div class="mode-picker" role="group" aria-label="选择游戏模式">
+        <button id="solo-mode" class="mode-button active" type="button" aria-pressed="true"><strong>单人挑战</strong><small>与会答题的电脑拳手对战</small></button>
+        <button id="duo-mode" class="mode-button" type="button" aria-pressed="false"><strong>双人同屏</strong><small>两位玩家轮流答题攻防</small></button>
+      </div>
+      <div id="duo-slots" class="duo-slots" role="group" aria-label="选择两位玩家的动物" hidden>
+        <button id="slot-player" class="slot-button active" type="button">玩家 1：请选择动物</button>
+        <button id="slot-opponent" class="slot-button" type="button">玩家 2：请选择动物</button>
+      </div>
+      <div id="animal-grid" class="animal-grid" role="group" aria-label="选择出战动物"></div>
+      <div class="selection-footer">
+        <p id="selection-hint" aria-live="polite">请选择一只动物。</p>
+        <button id="start-button" class="primary-button" type="button" disabled>进入擂台 <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+
+    <section id="match-screen" class="screen match-screen" aria-label="拳击比赛" hidden>
+      <div class="match-toolbar">
+        <button id="change-animal" class="text-button" type="button">← 重新选动物</button>
+        <span id="question-counter" class="round-label">第 1 题</span>
+        <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true">音效：开</button>
+        <span class="toolbar-tip">键盘可按 1、2、3 选择</span>
+      </div>
+
+      <div id="arena" class="arena" aria-label="动物拳击擂台">
+        <div class="arena-shade"></div>
+        <div class="fighter-status player-status">
+          <div><strong id="player-name"></strong><small>你的拳手</small></div>
+          <div class="health-track" aria-label="你的体力"><span id="player-health"></span></div>
+          <b id="player-health-text">4 / 4</b>
+          <span id="player-combo" class="combo-state">连对 0 / 3</span>
+        </div>
+        <div class="fighter-status enemy-status">
+          <div><strong id="enemy-name"></strong><small>对手</small></div>
+          <div class="health-track" aria-label="对手的体力"><span id="enemy-health"></span></div>
+          <b id="enemy-health-text">4 / 4</b>
+          <span id="enemy-combo" class="combo-state">连对 0 / 3</span>
+        </div>
+        <div class="fighters" aria-hidden="true">
+          <img id="player-fighter" class="fighter player-fighter" alt="">
+          <img id="enemy-fighter" class="fighter enemy-fighter" alt="">
+          <canvas id="player-motion" class="fighter motion-canvas player-fighter" width="360" height="360" hidden></canvas>
+          <canvas id="enemy-motion" class="fighter motion-canvas enemy-fighter" width="360" height="360" hidden></canvas>
+        </div>
+        <div id="impact-flash" class="impact-flash" aria-hidden="true"></div>
+        <div id="arena-callout" class="arena-callout" aria-live="polite"></div>
+      </div>
+
+      <section class="question-panel" aria-labelledby="question-title">
+        <div class="question-heading">
+          <span id="action-label" class="action-label">出拳题</span>
+          <span id="action-rule">答对就能出拳</span>
+          <strong id="actor-label" class="actor-label"></strong>
+        </div>
+        <div class="challenge-heading"><span id="question-kind" class="question-kind">三选一</span><span>连对 3 题，下一拳升级为重拳</span></div>
+        <h2 id="question-title"></h2>
+        <div id="thinking-indicator" class="thinking-indicator" hidden><span></span>电脑正在答题…</div>
+        <div id="timeline-progress" class="timeline-progress" hidden>
+          <div id="timeline-slots" class="timeline-slots" aria-live="polite"></div>
+          <button id="timeline-undo" class="timeline-undo" type="button">撤销上一步</button>
+        </div>
+        <div id="answers" class="answers" role="group" aria-label="选择答案"></div>
+        <div id="feedback" class="feedback" aria-live="polite" hidden>
+          <div>
+            <strong id="feedback-title"></strong>
+            <p id="feedback-fact"></p>
+          </div>
+          <button id="next-button" class="primary-button" type="button">下一题 →</button>
+        </div>
+      </section>
+      <p class="source-note">历史题目为原创表述，围绕中国历史常识设计。</p>
+
+      <div id="result-screen" class="result-backdrop" hidden>
+        <section class="result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
+          <p class="eyebrow">本场结束</p>
+          <h2 id="result-title"></h2>
+          <p id="result-summary"></p>
+          <div class="result-actions">
+            <button id="rematch-button" class="primary-button" type="button">再战一场</button>
+            <button id="result-select-button" class="secondary-button" type="button">换一只动物</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

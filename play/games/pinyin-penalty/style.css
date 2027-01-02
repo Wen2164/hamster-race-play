@@ -26,7 +26,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid #e87637; outline-offs
 h1, h2, p { margin: 0; }
 h1 { display: flex; align-items: baseline; gap: .1em; font-size: clamp(2.6rem, 6vw, 5.3rem); line-height: 1.05; letter-spacing: -.065em; font-weight: 1000; }
 h1 span:first-child { color: #ec7236; }
-.title-ball { align-self: flex-start; margin-left: 7px; font-size: .38em; line-height: 1.5; letter-spacing: 0; transform: rotate(-16deg); }
+.title-ball { align-self: flex-start; margin-left: 7px; width: .42em; height: .42em; line-height: 1; letter-spacing: 0; transform: rotate(-16deg); }
+.title-ball img { display: block; width: 100%; height: 100%; }
 .intro { margin-top: 14px; color: #66756b; font-size: clamp(.94rem, 1.4vw, 1.04rem); font-weight: 650; }
 .hero-stamp { flex: none; width: 102px; height: 102px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 3px solid #174535; border-radius: 50%; color: #174535; transform: rotate(13deg); font-size: .63rem; font-weight: 900; letter-spacing: .16em; }
 .hero-stamp strong { font-size: 2.65rem; line-height: 1; letter-spacing: -.08em; }
@@ -110,7 +111,7 @@ h1 span:first-child { color: #ec7236; }
 .penalty-arc { position: absolute; top: var(--arc-top-y); left: 50%; width: var(--arc-size); height: var(--arc-size); border: 2px solid #e4efcd99; border-radius: 50%; transform: translateX(-50%); clip-path: inset(var(--arc-clip-y) 0 0); }
 .penalty-spot { position: absolute; z-index: 1; top: calc(var(--spot-y) - 4px); left: 50%; width: 8px; height: 8px; border-radius: 50%; background: #e8f3db; transform: translateX(-50%); }
 .ball { --ball-size: 30px; --flight-scale: .64; --flight-spin: 520deg; position: absolute; z-index: 5; top: var(--spot-y); left: 50%; width: var(--ball-size); height: var(--ball-size); transform: translate(-50%, -50%); filter: drop-shadow(0 3px 1px #15392280); transition: transform var(--flight-duration) cubic-bezier(.23,.55,.43,1); }
-.ball svg { display: block; width: 100%; height: 100%; }
+.ball img { display: block; width: 100%; height: 100%; }
 .ball.kicked { z-index: 3; transform: translate(calc(-50% + var(--shot-x)), calc(-50% + var(--shot-y))) scale(var(--flight-scale)) rotate(var(--flight-spin)); }
 .catch-point .ball.kicked { top: 0; left: 0; transform: translate(-50%, -50%) scale(var(--flight-scale)) rotate(var(--flight-spin)); transition: none; }
 .field-callout { position: absolute; z-index: 6; left: 50%; top: 86%; padding: 6px 19px; border: 3px solid #184b39; border-radius: 100px; background: #ffdb62; color: #164332; box-shadow: 0 6px 0 #164332; transform: translate(-50%, -50%) rotate(-5deg); font-size: clamp(1.5rem, 3vw, 2.3rem); font-weight: 1000; white-space: nowrap; }

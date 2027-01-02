@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#103763">
+  <meta name="description" content="和20号姑娘一起练习五人场与八人场的跑位、突破和防守选位。">
+  <title>20号的足球视野 · 试玩版</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="view.css">
+  <script src="fps.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="home-link" href="../../index.html" aria-label="返回小游戏大厅">← 大厅</a>
+      <div class="brand"><span class="brand-ball" aria-hidden="true"><img src="assets/world-cup-ball.svg" alt=""></span><span>20号的足球视野</span></div>
+      <span class="edition">试玩版</span>
+    </header>
+
+    <main>
+      <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+        <div class="welcome-copy">
+          <span class="eyebrow">和20号一起抬头看球场</span>
+          <h1 id="welcome-title">抬头观察，<br>做出好选择！</h1>
+          <p>六个短局面，练习接应、突破和防守。有时该跑，有时保持位置更好。和20号一起先看，再决定。</p>
+          <div class="welcome-tags"><span>5人场 × 3关</span><span>8人场 × 3关</span><span>触屏 / 鼠标</span></div>
+          <button class="primary-button start-button" id="start-button" type="button">开始试玩 <span aria-hidden="true">→</span></button>
+        </div>
+        <img class="cover-art" src="assets/cover-v3.png" alt="穿20号球衣、梳两条麻花辫的姑娘在足球场上带红绿蓝流线足球">
+      </section>
+
+      <section class="game-screen" id="game-screen" hidden aria-labelledby="round-title">
+        <div class="round-header">
+          <div>
+            <div class="round-meta"><span class="format-pill" id="format-pill">5人场</span><span id="round-count">第 1 / 6 关</span></div>
+            <h1 id="round-title">跑到空当</h1>
+            <p id="round-prompt">帮20号找到接球的位置。</p>
+          </div>
+          <div class="progress-box" aria-label="已学会关卡数"><span>已学会</span><strong id="score">0 / 6</strong></div>
+        </div>
+
+        <div class="pitch-wrap">
+          <svg id="pitch" viewBox="0 0 1000 600" role="img" aria-label="足球场局面图"></svg>
+          <div class="pitch-corner" aria-hidden="true"><span class="blue-dot"></span>蓝队 <span class="orange-dot"></span>橙队</div>
+          <div class="view-switch" role="group" aria-label="切换球场视角">
+            <button type="button" id="view-first" aria-pressed="true">第一人称</button>
+            <button type="button" id="view-global" aria-pressed="false">全景</button>
+          </div>
+          <div class="camera-controls" id="camera-controls" aria-label="环顾球场">
+            <button type="button" id="look-left" aria-label="向左看">↶ 左看</button>
+            <span>拖动画面转头</span>
+            <button type="button" id="look-right" aria-label="向右看">右看 ↷</button>
+          </div>
+          <div class="pitch-note" id="pitch-note" hidden>
+            <strong id="pitch-note-title">换个角度看看</strong>
+            <span id="pitch-note-text"></span>
+            <button type="button" id="pitch-retry-button">再选一次 →</button>
+          </div>
+        </div>
+
+        <div class="decision-area">
+          <div class="instruction" id="instruction">拖动20号到一个圆圈，或点击下方选项。</div>
+          <div class="option-list" id="option-list" aria-label="选择行动"></div>
+        </div>
+
+        <div class="feedback" id="feedback" hidden role="status" aria-live="polite">
+          <div class="feedback-icon" id="feedback-icon" aria-hidden="true">✓</div>
+          <div class="feedback-copy"><h2 id="feedback-title">选得好！</h2><p id="feedback-text"></p></div>
+          <div class="feedback-actions">
+            <button class="secondary-button" id="retry-button" type="button">再试一次</button>
+            <button class="primary-button" id="next-button" type="button">下一关 →</button>
+          </div>
+        </div>
+
+        <div class="game-footer"><button class="text-button" id="restart-button" type="button">↻ 从第一关开始</button><span>观察球、队友、对手和下一步</span></div>
+      </section>
+
+      <section class="finish-screen" id="finish-screen" hidden aria-labelledby="finish-title">
+        <div class="finish-medal" aria-hidden="true">🏅</div>
+        <span class="eyebrow">六关练习完成</span>
+        <h1 id="finish-title">20号的视野更开阔了！</h1>
+        <p>你在 <strong id="final-score">0</strong> 个局面里找到了好选择。比赛中也试着先抬头看，再决定往哪里跑。</p>
+        <button class="primary-button" id="again-button" type="button">再玩一轮 →</button>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
