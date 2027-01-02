@@ -27,7 +27,7 @@ h1 { margin-bottom: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: .04em;
 .duo-slots { display: flex; gap: 10px; margin-top: 16px; }
 .slot-button { flex: 1; min-height: 48px; padding: 10px 15px; border: 1px solid #ffffff37; border-radius: 10px; background: #252b34; color: #e5e4df; text-align: left; font-weight: 800; }
 .slot-button.active { border-color: #f0be79; color: #ffe1b0; }.slot-button:last-child.active { border-color: #77b8ee; color: #b4ddff; }
-.animal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 20px 0; }
+.animal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 20px 0; }
 .animal-card { min-width: 0; padding: 0; overflow: hidden; text-align: left; border: 2px solid #ffffff26; border-radius: 17px; background: linear-gradient(165deg, #313741, #1d222b); color: inherit; transition: transform .18s, border-color .18s, box-shadow .18s; }
 .animal-card:hover { transform: translateY(-4px); border-color: #d4a56a; }
 .animal-card[aria-pressed="true"] { border-color: #f5bd6f; box-shadow: 0 0 0 3px #f5bd6f38, 0 18px 35px #0006; }
@@ -69,42 +69,42 @@ h1 { margin-bottom: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: .04em;
 .fighter { position: absolute; bottom: 1%; width: min(35%, 405px); height: 90%; object-fit: contain; object-position: center bottom; filter: drop-shadow(5px 14px 10px #081119a8); transform-origin: bottom center; }
 .fighter.is-hidden { visibility: hidden; }
 .motion-canvas { height: auto; aspect-ratio: 1; max-height: 90%; pointer-events: none; }
-.player-fighter { left: 12%; }.enemy-fighter { right: 12%; transform: scaleX(-1); }
+.player-fighter { left: 23%; }.enemy-fighter { right: 23%; transform: scaleX(-1); }
 .player-fighter:not(.animating) { animation: guard-player 2.3s ease-in-out infinite; }
 .enemy-fighter:not(.animating) { animation: guard-enemy 2.5s ease-in-out infinite; }
 @keyframes guard-player { 50% { transform: translateY(-5px) rotate(1deg); } }
 @keyframes guard-enemy { 50% { transform: scaleX(-1) translateY(-5px) rotate(1deg); } }
-.fighter.player-punch { animation: player-punch 1.25s ease-in-out both; }
-.fighter.enemy-punch { animation: enemy-punch 1.25s ease-in-out both; }
-.fighter.player-hook { animation: player-hook 1.25s ease-in-out both; }
-.fighter.enemy-hook { animation: enemy-hook 1.25s ease-in-out both; }
-.fighter.player-dodge { animation: player-dodge 1.25s ease-in-out both; }
-.fighter.enemy-dodge { animation: enemy-dodge 1.25s ease-in-out both; }
-.fighter.player-slip { animation: player-slip 1.25s ease-in-out both; }
-.fighter.enemy-slip { animation: enemy-slip 1.25s ease-in-out both; }
-.fighter.player-hit { animation: player-hit 1.25s ease-in-out both; }
-.fighter.enemy-hit { animation: enemy-hit 1.25s ease-in-out both; }
-.fighter.player-whiff { animation: player-whiff 1.25s ease-in-out both; }
-.fighter.enemy-whiff { animation: enemy-whiff 1.25s ease-in-out both; }
-@keyframes player-punch { 16% { transform: translateX(-8%) rotate(5deg) scale(.98); } 40%, 56% { transform: translateX(69%) rotate(-8deg) scale(1.08); } 76% { transform: translateX(25%) rotate(-2deg); } }
-@keyframes enemy-punch { 16% { transform: scaleX(-1) translateX(-8%) rotate(5deg) scale(.98); } 40%, 56% { transform: scaleX(-1) translateX(69%) rotate(-8deg) scale(1.08); } 76% { transform: scaleX(-1) translateX(25%) rotate(-2deg); } }
-@keyframes player-hook { 17% { transform: translateX(-11%) rotate(12deg) scale(.98); } 42%, 56% { transform: translateX(64%) rotate(-18deg) scale(1.1); } 77% { transform: translateX(20%) rotate(-3deg); } }
-@keyframes enemy-hook { 17% { transform: scaleX(-1) translateX(-11%) rotate(12deg) scale(.98); } 42%, 56% { transform: scaleX(-1) translateX(64%) rotate(-18deg) scale(1.1); } 77% { transform: scaleX(-1) translateX(20%) rotate(-3deg); } }
-@keyframes player-dodge { 18% { transform: translateX(5%) rotate(3deg); } 38%, 60% { transform: translateX(-32%) translateY(7%) rotate(-14deg) scale(.94); } 78% { transform: translateX(-12%) translateY(2%); } }
-@keyframes enemy-dodge { 18% { transform: scaleX(-1) translateX(5%) rotate(3deg); } 38%, 60% { transform: scaleX(-1) translateX(-32%) translateY(7%) rotate(-14deg) scale(.94); } 78% { transform: scaleX(-1) translateX(-12%) translateY(2%); } }
-@keyframes player-slip { 16% { transform: translateX(5%) rotate(4deg); } 39%, 62% { transform: translateX(-38%) rotate(-13deg) scale(.96); } 80% { transform: translateX(-10%); } }
-@keyframes enemy-slip { 16% { transform: scaleX(-1) translateX(5%) rotate(4deg); } 39%, 62% { transform: scaleX(-1) translateX(-38%) rotate(-13deg) scale(.96); } 80% { transform: scaleX(-1) translateX(-10%); } }
-@keyframes player-hit { 40%, 61% { transform: translateX(-23%) rotate(-10deg); filter: drop-shadow(5px 14px 10px #081119a8) brightness(1.6); } }
-@keyframes enemy-hit { 40%, 61% { transform: scaleX(-1) translateX(-23%) rotate(-10deg); filter: drop-shadow(5px 14px 10px #081119a8) brightness(1.6); } }
-@keyframes player-whiff { 16% { transform: translateX(-8%) rotate(5deg); } 42%, 57% { transform: translateX(36%) rotate(-9deg); } }
-@keyframes enemy-whiff { 16% { transform: scaleX(-1) translateX(-8%) rotate(5deg); } 42%, 57% { transform: scaleX(-1) translateX(36%) rotate(-9deg); } }
+.fighter.player-punch { animation: player-punch 1.1s linear both; }
+.fighter.enemy-punch { animation: enemy-punch 1.1s linear both; }
+.fighter.player-hook { animation: player-hook 1.1s linear both; }
+.fighter.enemy-hook { animation: enemy-hook 1.1s linear both; }
+.fighter.player-dodge { animation: player-dodge 1.1s linear both; }
+.fighter.enemy-dodge { animation: enemy-dodge 1.1s linear both; }
+.fighter.player-slip { animation: player-slip 1.1s linear both; }
+.fighter.enemy-slip { animation: enemy-slip 1.1s linear both; }
+.fighter.player-hit { animation: player-hit 1.1s linear both; }
+.fighter.enemy-hit { animation: enemy-hit 1.1s linear both; }
+.fighter.player-whiff { animation: player-whiff 1.1s linear both; }
+.fighter.enemy-whiff { animation: enemy-whiff 1.1s linear both; }
+@keyframes player-punch { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-3%) rotate(2deg) scale(.98); } 30% { transform: translateX(12%) rotate(-1deg); } 45% { transform: translateX(42%) rotate(-3deg) scale(1.03); } 60% { transform: translateX(38%) rotate(-2deg); } 80% { transform: translateX(8%); } }
+@keyframes enemy-punch { 0%, 100% { transform: scaleX(-1); } 15% { transform: scaleX(-1) translateX(-3%) rotate(2deg) scale(.98); } 30% { transform: scaleX(-1) translateX(12%) rotate(-1deg); } 45% { transform: scaleX(-1) translateX(42%) rotate(-3deg) scale(1.03); } 60% { transform: scaleX(-1) translateX(38%) rotate(-2deg); } 80% { transform: scaleX(-1) translateX(8%); } }
+@keyframes player-hook { 0%, 100% { transform: translateX(0); } 16% { transform: translateX(-4%) rotate(5deg) scale(.98); } 30% { transform: translateX(10%) rotate(2deg); } 45% { transform: translateX(38%) rotate(-7deg) scale(1.04); } 65% { transform: translateX(34%) rotate(-4deg); } 82% { transform: translateX(7%); } }
+@keyframes enemy-hook { 0%, 100% { transform: scaleX(-1); } 16% { transform: scaleX(-1) translateX(-4%) rotate(5deg) scale(.98); } 30% { transform: scaleX(-1) translateX(10%) rotate(2deg); } 45% { transform: scaleX(-1) translateX(38%) rotate(-7deg) scale(1.04); } 65% { transform: scaleX(-1) translateX(34%) rotate(-4deg); } 82% { transform: scaleX(-1) translateX(7%); } }
+@keyframes player-dodge { 0%, 100% { transform: translateX(0); } 22% { transform: translateX(-6%) translateY(2%); } 42%, 60% { transform: translateX(-19%) translateY(5%) scale(.96); } 82% { transform: translateX(-5%) translateY(1%); } }
+@keyframes enemy-dodge { 0%, 100% { transform: scaleX(-1); } 22% { transform: scaleX(-1) translateX(-6%) translateY(2%); } 42%, 60% { transform: scaleX(-1) translateX(-19%) translateY(5%) scale(.96); } 82% { transform: scaleX(-1) translateX(-5%) translateY(1%); } }
+@keyframes player-slip { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5%); } 42%, 62% { transform: translateX(-17%) rotate(-5deg) scale(.97); } 82% { transform: translateX(-4%); } }
+@keyframes enemy-slip { 0%, 100% { transform: scaleX(-1); } 20% { transform: scaleX(-1) translateX(-5%); } 42%, 62% { transform: scaleX(-1) translateX(-17%) rotate(-5deg) scale(.97); } 82% { transform: scaleX(-1) translateX(-4%); } }
+@keyframes player-hit { 0%, 40%, 100% { transform: translateX(0); } 50%, 61% { transform: translateX(-13%) rotate(-6deg); } 80% { transform: translateX(-5%) rotate(-2deg); } }
+@keyframes enemy-hit { 0%, 40%, 100% { transform: scaleX(-1); } 50%, 61% { transform: scaleX(-1) translateX(-13%) rotate(-6deg); } 80% { transform: scaleX(-1) translateX(-5%) rotate(-2deg); } }
+@keyframes player-whiff { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-3%) rotate(2deg); } 30% { transform: translateX(10%); } 45%, 58% { transform: translateX(35%) rotate(-3deg); } 82% { transform: translateX(7%); } }
+@keyframes enemy-whiff { 0%, 100% { transform: scaleX(-1); } 15% { transform: scaleX(-1) translateX(-3%) rotate(2deg); } 30% { transform: scaleX(-1) translateX(10%); } 45%, 58% { transform: scaleX(-1) translateX(35%) rotate(-3deg); } 82% { transform: scaleX(-1) translateX(7%); } }
 .arena.shake { animation: ring-shake .32s linear; }
 @keyframes ring-shake { 20% { transform: translateX(-4px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
-.impact-flash { position: absolute; z-index: 2; left: 50%; top: 54%; width: 65px; height: 65px; border: 8px solid #fff5cf; border-radius: 50%; opacity: 0; pointer-events: none; }
+.impact-flash { position: absolute; z-index: 2; left: 50%; top: 48%; width: 65px; height: 65px; border: 8px solid #fff5cf; border-radius: 50%; opacity: 0; pointer-events: none; }
 .impact-flash.show { animation: impact .65s ease-out both; }
 .impact-flash.power { border-color: #ffe77d; box-shadow: 0 0 34px 18px #ffe77d99; }
 @keyframes impact { 35% { opacity: .9; transform: scale(.2); box-shadow: 0 0 30px 16px #fff1aa8c; } 70% { opacity: 0; transform: scale(1.7); } }
-.arena-callout { position: absolute; z-index: 4; top: 31%; left: 50%; transform: translate(-50%, -50%) scale(.9); padding: 9px 22px; border: 1px solid #fff5; border-radius: 99px; background: #17202bd9; color: #fff0d5; opacity: 0; white-space: nowrap; font-size: clamp(17px, 2.5vw, 27px); font-weight: 900; text-shadow: 0 2px 4px #000; pointer-events: none; }
+.arena-callout { position: absolute; z-index: 4; top: 75%; left: 50%; transform: translate(-50%, -50%) scale(.9); padding: 7px 17px; border: 1px solid #fff5; border-radius: 99px; background: #17202bd9; color: #fff0d5; opacity: 0; white-space: nowrap; font-size: clamp(15px, 2vw, 23px); font-weight: 900; text-shadow: 0 2px 4px #000; pointer-events: none; }
 .arena-callout.show { animation: callout .9s ease-out both; }
 @keyframes callout { 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%) scale(1); } }
 .question-panel { position: relative; margin: -12px 20px 0; padding: 20px clamp(17px, 3vw, 30px) 22px; border: 1px solid #d1ac7b75; border-radius: 15px; background: linear-gradient(130deg, #303037, #1e222a); box-shadow: 0 15px 35px #0008; }
@@ -137,6 +137,7 @@ h1 { margin-bottom: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: .04em;
 .timeline-undo:disabled { opacity: .45; }
 .feedback { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 17px; padding-top: 16px; border-top: 1px solid #ffffff30; }
 .feedback strong { color: #f3c887; font-size: 17px; }.feedback p { margin: 5px 0 0; color: #d5d6da; line-height: 1.55; }
+.feedback .feedback-answer { color: #bde7b9; font-weight: 800; }
 .source-note { padding: 12px 22px; margin: 0; color: #9fa2aa; font-size: 12px; }
 .result-backdrop { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 18px; background: #080d16c9; backdrop-filter: blur(7px); }
 .result-card { width: min(470px, 100%); padding: 32px; border: 1px solid #e5bc80; border-radius: 18px; background: linear-gradient(145deg, #34333a, #1b222c); box-shadow: 0 25px 70px #000b; text-align: center; }
@@ -145,9 +146,10 @@ h1 { margin-bottom: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: .04em;
 @media (max-width: 760px) {
   .header-note, .toolbar-tip { display: none; }
   .animal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .animal-card:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 7px); justify-self: center; }
   .animal-art { height: clamp(145px, 32vw, 225px); }
   .arena { height: clamp(280px, 60vw, 410px); background-position: center; }
-  .fighter { width: 45%; height: 82%; }.player-fighter { left: 2%; }.enemy-fighter { right: 2%; }
+  .fighter { width: 45%; height: 82%; }.player-fighter { left: 7%; }.enemy-fighter { right: 7%; }
   .fighter-status { width: 39%; top: 10px; }.player-status { left: 10px; }.enemy-status { right: 10px; }
   .question-panel { margin: -8px 6px 0; }
 }
